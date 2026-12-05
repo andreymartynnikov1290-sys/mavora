@@ -3473,11 +3473,10 @@ if(Array.isArray(SUB.ai)){
 
 /* ========== MARKET HEATMAP ========== */
 SP['discover:Heatmap']=()=>{
-  setTimeout(renderHeatmap,40);
   return `<h1 class="mav-enter">Market Heatmap</h1>
 <div class="row" style="gap:8px;margin-bottom:12px;flex-wrap:wrap">${liveBadge('BINANCE 24h')}<span class="mav-chip">Size ≈ volume</span><span class="mav-chip">Color ≈ change</span>
 <button class="b s w" data-a="hm-refresh">Refresh</button></div>
-<div id="hm-body" class="mav-enter"><div class="c mu">Loading tickers…</div></div>`;
+<div id="hm-body" class="mav-enter"><div class="c mu">Подключаем данные Binance Futures…</div></div>`;
 };
 async function renderHeatmap(){
   const body=$id('hm-body'); if(!body)return;
@@ -3858,7 +3857,7 @@ SP['terminal:Risk Sim']=()=>{
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]'); if(!b)return;
   const a=b.dataset.a;
-  if(a==='hm-refresh') renderHeatmap();
+  if(a==='hm-refresh'){e.preventDefault();e.stopImmediatePropagation();renderLiquidations(true);}
   if(a==='radar-refresh') renderRadar();
   if(a==='corr-refresh') renderCorr();
   if(a==='whale-refresh') renderWhales();
@@ -7075,6 +7074,27 @@ function afterRender(){
 .mav-lq-track{height:10px;background:#242424;border-radius:10px;overflow:hidden}
 .mav-lq-track i{display:block;height:100%;border-radius:10px}
 .mav-status{font-size:11px;color:#8f8f8f}
+
+/* Smart money / Binance positioning panel */
+.mv-positioning{grid-column:1/-1;padding:16px 17px!important}
+.mv-positioning-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.mv-positioning-title{font-size:14px;font-weight:600;letter-spacing:-.01em}
+.mv-positioning-meta{font-size:10px;color:#858585}
+.mv-positioning-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.mv-positioning-row{min-width:0;padding:10px 0;border-top:1px solid #222}
+.mv-positioning-row:first-child,.mv-positioning-row:nth-child(2){border-top:0}
+.mv-positioning-rowtop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.mv-positioning-name{font-size:12px;color:#d9d9d9;font-weight:550}
+.mv-positioning-value{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mv-positioning-track{height:7px;display:flex;overflow:hidden;border-radius:20px;background:#252525;gap:2px}
+.mv-positioning-long{height:100%;background:#58b98a;border-radius:20px 2px 2px 20px;transition:width .35s ease}
+.mv-positioning-short{height:100%;background:#cf7474;border-radius:2px 20px 20px 2px;transition:width .35s ease}
+.mv-positioning-labels{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:10px;color:#858585}
+.mv-positioning-labels span:first-child{color:#78c69d}.mv-positioning-labels span:last-child{color:#d58b8b}
+.mv-positioning-foot{font-size:10px;line-height:1.5;color:#777;margin-top:10px}
+.mv-positioning-unavailable{font-size:10px;color:#8a8a8a;font-weight:400}
+@media(max-width:700px){.mv-positioning{padding:14px!important}.mv-positioning-list{grid-template-columns:1fr;gap:0}.mv-positioning-row:nth-child(2){border-top:1px solid #222}.mv-positioning-row{padding:11px 0}}
+
 @media(max-width:700px){
  #mkt-sc-body .c,#mkt-ov-body .c,#mkt-lab-body .c,#sec-detail .c,#hm-body .c,#radar-body .c,#ins-body .c{min-width:0}
  #mkt-sc-body .gr,#mkt-ov-body .gr{grid-template-columns:1fr!important}
@@ -7242,8 +7262,11 @@ function startLiqSocket(){
   liqSocket.onerror=()=>{try{liqSocket.close()}catch(e){}};
  }catch(e){liqSocket=null}
 }
-async function renderLiquidations(){
+async function renderLiquidations(force=false){
  const body=$('hm-body');if(!body)return;
+ if(!force&&body.dataset.liqLoaded==='1')return;
+ if(body.dataset.liqLoading==='1')return;
+ body.dataset.liqLoading='1';
  body.innerHTML='<div class="mu">Подключаем поток Binance Futures liquidation events…</div>';
  startLiqSocket();
  const syms=['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','BNBUSDT','ADAUSDT','AVAXUSDT'];
@@ -7260,6 +7283,7 @@ async function renderLiquidations(){
  </div>
  <div class="c" style="margin-top:12px"><h3>Derivatives context</h3><div class="mav-mobile-scroll"><table class="w"><thead><tr><th>Asset</th><th>Mark</th><th>Funding</th><th>Open Interest</th></tr></thead><tbody>${pressure.map(x=>`<tr><td><b>${x.s}</b></td><td>${money(x.mark,2)}</td><td class="${x.fund>0?'dn':x.fund<0?'up':''}">${pct(x.fund)}</td><td>${money(x.oi,0)}</td></tr>`).join('')}</tbody></table></div></div>
  ${note('Источник: Binance USDⓈ-M Futures public WebSocket forceOrder + REST. В потоке присутствуют только события Binance, не все ликвидации рынка.')}`;
+ body.dataset.liqLoaded='1';body.dataset.liqLoading='0';
 }
 async function renderRadarPlus(){
  const body=$('radar-body');if(!body)return;
@@ -7286,10 +7310,62 @@ function startTradeStreams(){
   }catch(e){}
  }
 }
+
+async function renderBinancePositioning(){
+ const symbol=(typeof S!=='undefined'&&S.sel&&/^[A-Z0-9]{3,20}USDT$/.test(String(S.sel).toUpperCase()))?String(S.sel).toUpperCase():'BTCUSDT';
+ const base='https://fapi.binance.com/futures/data/';
+ const get=async(path)=>{try{const d=await api(base+path+'?symbol='+symbol+'&period=15m&limit=1');return Array.isArray(d)&&d.length?d[d.length-1]:null}catch(e){return {__error:String(e&&e.message||e)}}};
+ let [whales,top,retail,flow]=await Promise.all([
+  get('topLongShortPositionRatio'),get('topLongShortAccountRatio'),get('globalLongShortAccountRatio'),get('takerlongshortRatio')
+ ]);
+ // Top-trader endpoints on Binance require an API key. Use a public cached Binance-data relay as fallback.
+ if(!whales||!top){
+  try{
+   const relay=await api('https://owlchart.com/api/binance/lsr?symbol='+symbol+'&period=15m');
+   const latest=v=>Array.isArray(v)?(v.length?v[v.length-1]:null):(v&&Array.isArray(v.data)?latest(v.data):v);
+   whales=whales||latest(relay?.topPosition);
+   top=top||latest(relay?.topAccount);
+   retail=retail||latest(relay?.global);
+   flow=flow||latest(relay?.taker);
+  }catch(e){}
+ }
+ const pctValue=(x)=>{const n=Number(x);return Number.isFinite(n)?Math.max(0,Math.min(100,n*100)):null};
+ const row=(name,data,mode='accounts')=>{
+  let long=null,short=null,reason='';
+  if(data&&data.__error){reason=data.__error.includes('401')||data.__error.includes('403')?'Требуется Binance API key':'Источник временно недоступен'}
+  else if(data){
+   if(mode==='flow'){
+    const b=Number(data.buyVol),s=Number(data.sellVol),sum=b+s;
+    if(Number.isFinite(sum)&&sum>0){long=b/sum*100;short=s/sum*100}
+   }else{long=pctValue(data.longAccount);short=pctValue(data.shortAccount)}
+  }
+  const ready=long!==null&&short!==null;
+  if(!ready&&!reason)reason='Нет данных от источника';
+  const val=ready?`${Math.round(long)}% / ${Math.round(short)}%`:'— / —';
+  return `<div class="mv-positioning-row"><div class="mv-positioning-rowtop"><span class="mv-positioning-name">${name}</span><span class="mv-positioning-value">${val}</span></div><div class="mv-positioning-track">${ready?`<i class="mv-positioning-long" style="width:${long.toFixed(2)}%"></i><i class="mv-positioning-short" style="width:${short.toFixed(2)}%"></i>`:''}</div><div class="mv-positioning-labels"><span>LONG ${ready?Math.round(long)+'%':''}</span><span>SHORT ${ready?Math.round(short)+'%':''}</span></div>${reason?`<div class="mv-positioning-unavailable">${reason}</div>`:''}</div>`;
+ };
+ const stamp=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ return `<section class="c mv-positioning"><div class="mv-positioning-head"><div><div class="mv-positioning-title">Умные деньги · позиционирование</div><div class="mv-positioning-meta">${symbol} · Binance USDⓈ-M Futures · 15m</div></div><span class="mav-pill">LIVE · ${stamp}</span></div><div class="mv-positioning-list">${row('Киты · позиции топ-20%',whales)}${row('Топ-трейдеры Binance',top)}${row('Розница Binance*',retail)}${row('Агрессия покупок / продаж',flow,'flow')}</div><div class="mv-positioning-foot">* Розница показана через общий Long/Short по аккаунтам Binance, это прокси, а не отдельная выборка только розничных клиентов. Киты: позиционное соотношение top-20% аккаунтов по размеру маржинального баланса. Агрессия: объём taker BUY против taker SELL. Интервал 15 минут; данные обновляются при обновлении блока.</div></section>`;
+}
+
+let positioningBusy=false;
+async function refreshPositioningOnly(){
+ const body=$('ins-body'),current=body?.querySelector('.mv-positioning');
+ if(!current||positioningBusy)return;
+ positioningBusy=true;
+ try{
+  const html=await renderBinancePositioning();
+  const holder=document.createElement('div');holder.innerHTML=html;
+  const fresh=holder.firstElementChild;
+  if(fresh&&current.isConnected)current.replaceWith(fresh);
+ }catch(e){console.warn('MAVORA positioning refresh',e)}
+ finally{positioningBusy=false}
+}
 async function renderInsightsPlus(){
  const body=$('ins-body');if(!body||insightBusy)return;insightBusy=true;startTradeStreams();
  body.innerHTML='<div class="mu">Подключаем потоки крупных сделок…</div>';
  try{
+  const positioning=await renderBinancePositioning();
   const pairs=['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT','BNBUSDT'];
   const blocks=await Promise.all(pairs.map(async pair=>{
    try{
@@ -7301,8 +7377,8 @@ async function renderInsightsPlus(){
     return `<section class="c"><div class="row sp"><h3>${pair.replace('USDT','')} · Large prints</h3><span class="mav-pill">Recent trades</span></div><div class="r2"><span class="up">Aggressive buy</span><b>${money(buy/1e6,2)}M</b></div><div class="r2"><span class="dn">Aggressive sell</span><b>${money(sell/1e6,2)}M</b></div><div class="r2"><span>Buy/sell skew</span><b class="${skew>=0?'up':'dn'}">${pct(skew)}</b></div><div class="mav-mobile-scroll"><table class="w"><thead><tr><th>Side</th><th>Notional</th><th>Price</th><th>Time</th></tr></thead><tbody>${big.map(x=>`<tr><td class="${x.sell?'dn':'up'}">${x.sell?'SELL':'BUY'}</td><td>${money(x.usd,0)} USDT</td><td>${money(x.price,x.price<1?6:2)}</td><td>${new Date(x.time).toLocaleTimeString('ru-RU')}</td></tr>`).join('')||'<tr><td colspan="4">Нет сделок выше порога в текущем окне.</td></tr>'}</tbody></table></div><p class="mav-status">Порог ${money(min,0)} USDT · Binance Spot aggTrades. При подключённом WebSocket данные обновляются в реальном времени; иначе используется REST-снимок. Агрессорская сторона выводится из buyer-maker flag.</p></section>`;
    }catch(e){return `<section class="c"><b>${pair}</b><p class="mu">Поток недоступен: ${esc(e.message)}</p></section>`}
   }));
-  body.innerHTML=`<div class="row sp" style="flex-wrap:wrap"><span class="mav-pill">LIVE AGGTRADE · BINANCE</span><button class="b s" data-a="mv-ins-refresh">Обновить</button></div><div class="mav-live-grid" style="margin-top:10px">${blocks.join('')}</div>
-  <div class="mav-live-grid" style="margin-top:12px">${card('Как читать крупные сделки','<p>Крупный BUY означает, что покупатель был агрессором в конкретной сделке. Это не доказывает накопление кошельком-китом.</p><p>Сравнивайте серию принтов, реакцию цены, объём, стакан, funding и OI. Одиночная крупная сделка может быть хеджем или закрытием позиции.</p>','mav-accent-card')}${card('Крупные переводы между биржами','<b class="dn">Нужен on-chain data provider</b><p>Для достоверных переводов биржа→биржа, биржа→кошелёк и кошелёк→биржа необходима разметка адресов от Whale Alert, Arkham или Nansen. Публичный Binance trade feed не содержит адресов отправителя/получателя.</p><p class="mav-status">Не показываем сделки Binance как будто это переводы кошельков.</p>','mav-accent-blue')}${card('Live monitoring','<p>Текущий экран получает свежий snapshot по API при обновлении. Для непрерывного потока можно использовать Binance aggTrade WebSocket; для on-chain переводов требуется отдельный ключ и серверный прокси.</p><button class="b s" data-a="sbt" data-t="Sources">Источники и подключения</button>')}</div>`;
+  body.innerHTML=`${positioning}<div class="row sp" style="flex-wrap:wrap"><span class="mav-pill">LIVE AGGTRADE · BINANCE</span><button class="b s" data-a="mv-ins-refresh">Обновить</button></div><div id="mv-ins-large-grid" class="mav-live-grid" style="margin-top:10px">${blocks.join('')}</div>
+  <div id="mv-ins-guide-grid" class="mav-live-grid" style="margin-top:12px">${card('Как читать крупные сделки','<p>Крупный BUY означает, что покупатель был агрессором в конкретной сделке. Это не доказывает накопление кошельком-китом.</p><p>Сравнивайте серию принтов, реакцию цены, объём, стакан, funding и OI. Одиночная крупная сделка может быть хеджем или закрытием позиции.</p>','mav-accent-card')}${card('Крупные переводы между биржами','<b class="dn">Нужен on-chain data provider</b><p>Для достоверных переводов биржа→биржа, биржа→кошелёк и кошелёк→биржа необходима разметка адресов от Whale Alert, Arkham или Nansen. Публичный Binance trade feed не содержит адресов отправителя/получателя.</p><p class="mav-status">Не показываем сделки Binance как будто это переводы кошельков.</p>','mav-accent-blue')}${card('Live monitoring','<p>Текущий экран получает свежий snapshot по API при обновлении. Для непрерывного потока можно использовать Binance aggTrade WebSocket; для on-chain переводов требуется отдельный ключ и серверный прокси.</p><button class="b s" data-a="sbt" data-t="Sources">Источники и подключения</button>')}</div>`;
  }finally{insightBusy=false}
 }
 function addInsightsLive(){
@@ -7322,12 +7398,12 @@ function afterRender(){
   const tab=typeof cs==='function'?cs():'';
   if(tab==='Overview')setTimeout(enhanceOverview,120);
   if(tab==='Scanner')setTimeout(enhanceScanner,120);
-  if(tab==='News'||tab==='Events')setTimeout(()=>{renderNews();if(tab==='Events')renderEvents()},120);
+  if(tab==='News')setTimeout(()=>renderNews(),120); // Events owns its own isolated renderer and data lifecycle.
   if(tab==='Asset Lab')setTimeout(enhanceAssetLab,450);
   if(tab==='Sources')setTimeout(renderSourcesExtra,180);
   if(tab==='Heatmap')setTimeout(renderLiquidations,180);
   if(tab==='Radar')setTimeout(renderRadarPlus,180);
-  if(tab==='Insights'){setTimeout(renderInsightsPlus,180);if(!insightRefreshTimer)insightRefreshTimer=setInterval(()=>{if(typeof S!=='undefined'&&S.mod==='discover'&&typeof cs==='function'&&cs()==='Insights'&&$('ins-body'))renderInsightsPlus()},8000);}
+  if(tab==='Insights'){setTimeout(()=>{if(!$('ins-body')?.querySelector('.mv-positioning'))renderInsightsPlus()},180);if(!insightRefreshTimer)insightRefreshTimer=setInterval(()=>{if(typeof S!=='undefined'&&S.mod==='discover'&&typeof cs==='function'&&cs()==='Insights'&&$('ins-body')?.querySelector('.mv-positioning'))refreshPositioningOnly()},30000);}
   if(tab==='Sectors')setTimeout(renderSectors,180);
  }catch(e){console.warn('MAVORA content upgrade',e)}
 }
@@ -7344,8 +7420,8 @@ document.addEventListener('click',e=>{
  if(a==='mv-sector-open')openSector(b.dataset.sec);
  if(a==='mv-open-lab'){if(typeof S!=='undefined')S.sel=b.dataset.s;if(typeof SP!=='undefined')S.sb.discover='Asset Lab';window.render?.()}
  if(a==='mv-open-events'){if(typeof SP!=='undefined')S.sb.discover='Events';window.render?.()}
- if(a==='mv-liq-refresh')renderLiquidations();
- if(a==='mv-ins-refresh')renderInsightsPlus();
+ if(a==='mv-liq-refresh')renderLiquidations(true);
+ if(a==='mv-ins-refresh')refreshPositioningOnly();
 },true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a="sbt"]');if(b&&b.dataset.t==='News')setTimeout(renderNews,180)},true);
 setTimeout(afterRender,250);
@@ -7608,10 +7684,54 @@ let derSeq=0,derBusy=false;
 SP['terminal:Derivatives']=()=>{setTimeout(renderDerivativesT3,80);return `<h1>Derivatives · Positioning & leverage</h1>${termHeadClean()}<div class="row mav-t3-toolbar"><span class="mav-chip">Binance USDⓈ-M</span><button class="b s w" data-a="t3-der-refresh">Refresh data</button><span id="t3-der-status" class="mav-t3-sub">On-demand snapshot</span></div><div id="tm-der"><div class="c mu">Loading funding, open interest and positioning…</div></div>`};
 async function renderDerivativesT3(){const el=$('tm-der');if(!el||derBusy)return;derBusy=true;const seq=++derSeq;const s=sym();try{const req=await Promise.allSettled([safeFetch(`${base}premiumIndex?symbol=${s}`),safeFetch(`${base}openInterest?symbol=${s}`),safeFetch(`https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol=${s}&period=1h&limit=24`),safeFetch(`https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=${s}&period=1h&limit=24`),safeFetch(`https://fapi.binance.com/futures/data/takerlongshortRatio?symbol=${s}&period=1h&limit=24`),safeFetch(`${base}klines?symbol=${s}&interval=1h&limit=25`)]);if(seq!==derSeq||!$('tm-der'))return;const val=i=>req[i].status==='fulfilled'?req[i].value:null,f=val(0),oi=val(1),ls=val(2),top=val(3),taker=val(4),kl=val(5);const fr=f?+f.lastFundingRate*100:null,mark=f?+f.markPrice:null,index=f?+f.indexPrice:null,oiCoin=oi?+oi.openInterest:null,oiUsd=oiCoin&&mark?oiCoin*mark:null,lsLast=Array.isArray(ls)&&ls.length?+ls.at(-1).longShortRatio:null,topLast=Array.isArray(top)&&top.length?+top.at(-1).longShortRatio:null,takerLast=Array.isArray(taker)&&taker.length?+taker.at(-1).buySellRatio:null;const oiFirst=Array.isArray(kl)&&kl.length?+kl[0][5]:null,oiDummy=null;const fundingTone=fr>0?'dn':fr<0?'up':'';const status=$('t3-der-status');if(status)status.textContent='Updated '+new Date().toLocaleTimeString();const series=(arr,key)=>Array.isArray(arr)?arr.map(x=>+x[key]).filter(Number.isFinite):[];const lsVals=series(ls,'longShortRatio'),topVals=series(top,'longShortRatio'),tkVals=series(taker,'buySellRatio');const trend=a=>a.length>1?(a.at(-1)>a[0]?'Rising':a.at(-1)<a[0]?'Falling':'Flat'):'Insufficient history';el.innerHTML=`<div class="tm-grid">${metric('Mark price',mark?nfmt(mark,mark<1?6:2):'—','Mark price')}${metric('Funding rate',fr!==null?pfmt(fr):'—',fr!==null?(fr>0?'Longs pay shorts':'Shorts pay longs'):'Unavailable',fundingTone)}${metric('Open interest',oiCoin?nfmt(oiCoin,0)+' '+s:'—',oiUsd?'≈ $'+nfmt(oiUsd,0)+' notional':'OI notional unavailable')}${metric('Index price',index?nfmt(index,index<1?6:2):'—','Index / mark basis')}</div><div class="mav-t3-grid">${card('Global long / short accounts',`<b>${lsLast!==null?nfmt(lsLast,3)+' : 1':'—'}</b><p>24h sample trend: ${trend(lsVals)}.</p><p class="mav-t3-sub">Ratio counts accounts, not position size or actual capital exposure.</p>`)}${card('Top trader positions',`<b>${topLast!==null?nfmt(topLast,3)+' : 1':'—'}</b><p>24h sample trend: ${trend(topVals)}.</p><p class="mav-t3-sub">Top-trader positioning is a venue-specific cohort, not the whole market.</p>`)}${card('Taker buy / sell ratio',`<b>${takerLast!==null?nfmt(takerLast,3):'—'}</b><p>24h sample trend: ${trend(tkVals)}.</p><p class="mav-t3-sub">Above 1 means more taker-buy volume in the sampled interval.</p>`)}${card('Data coverage',`<p>${req.filter(x=>x.status==='fulfilled').length} / ${req.length} endpoints returned successfully.</p><p>Unavailable fields remain blank. Binance rate limits or endpoint access can temporarily restrict history.</p>`)}</div>${card('How to read derivatives together',`<div class="mav-t3-deriv-guide"><div><b>Price ↑ + OI ↑</b><span>New contracts are being added as price rises. It does not prove only longs are entering.</span></div><div><b>Price ↓ + OI ↑</b><span>New contracts are added during a decline. Could reflect new shorts or hedging.</span></div><div><b>OI ↓</b><span>Positions are being closed or liquidated. Use liquidation and volume context to distinguish.</span></div><div><b>Funding strongly positive</b><span>Longs pay shorts. Crowding can raise squeeze risk, but funding can stay elevated.</span></div><div><b>Funding strongly negative</b><span>Shorts pay longs. It is a positioning cost, not an automatic long trigger.</span></div><div><b>Ratios diverge</b><span>Global accounts, top trader positions and taker flow measure different things. Divergence is context, not a signal by itself.</span></div></div>`)}<div class="row mav-t3-toolbar"><a class="b s" target="_blank" rel="noopener" href="https://www.coinglass.com/pro/futures/LiquidationMap?symbol=${encodeURIComponent(s.replace('USDT',''))}">CoinGlass liquidation map ↗</a><button class="b s" data-a="sbt" data-t="Flow">Compare with Flow</button><button class="b s" data-a="sbt" data-t="Risk">Risk calculator</button></div>`}catch(e){if(el)el.innerHTML=card('Derivatives data unavailable',`<p>${escV(e.message)}</p><p>Try manual refresh after a short pause. The terminal remains responsive and does not repeatedly reload this panel.</p>`)}finally{derBusy=false}}
 
-/* Liquidity Vision: levels + actual book snapshot + transparent external liquidation map. */
-SP['terminal:Liquidity Vision']=()=>{setTimeout(renderLiquidityVisionT3,50);return `<h1>Liquidity Vision</h1>${termHeadClean()}<div class="row mav-t3-toolbar"><span class="mav-chip">Swing liquidity + live depth</span><button class="b s w" data-a="t3-lv-refresh">Refresh map</button></div><div id="lv-body"><div class="c mu">Mapping liquidity pools…</div></div>`};
-async function renderLiquidityVisionT3(){const el=$('lv-body');if(!el)return;el.innerHTML='<div class="c mu">Fetching candles and order book…</div>';try{const [k,d]=await Promise.all([safeFetch(`${base}klines?symbol=${sym()}&interval=${S.tf||'1h'}&limit=150`),safeFetch(`${base}depth?symbol=${sym()}&limit=100`)]);if(!el.isConnected)return;const b=k.map(x=>({h:+x[2],l:+x[3],c:+x[4]})),last=b.at(-1).c,round=Math.max(2,Math.min(6,Math.ceil(-Math.log10(last))+2)),tol=Math.max(last*.0008,Math.pow(10,-round));const cluster=(key,side)=>{const m=[];b.forEach((x,i)=>{const p=x[key];let z=m.find(a=>Math.abs(a.p-p)<=tol);if(!z)m.push(z={p,n:0,first:i,last:i});z.n++;z.last=i});return m.filter(x=>x.n>=2).map(x=>({...x,dist:(x.p-last)/last*100,side})).filter(x=>side==='above'?x.p>last:x.p<last).sort((a,b)=>side==='above'?a.p-b.p:b.p-a.p).slice(0,7)};const highs=cluster('h','above'),lows=cluster('l','below'),bids=d.bids||[],asks=d.asks||[],mid=(+bids[0][0]+ +asks[0][0])/2,wall=a=>a.map(x=>({p:+x[0],q:+x[1],n:+x[0]*+x[1]})).sort((a,b)=>b.n-a.n).slice(0,5);const fmtClusters=(a,cl)=>a.map(x=>`<div class="r2 ${cl}"><span>${nfmt(x.p,round)} <small>touches ${x.n}</small></span><b>${pfmt(x.dist)}</b></div>`).join('')||'<p class="mu">No repeated swing level detected in this sample.</p>';el.innerHTML=`<div class="tm-grid">${metric('Last price',nfmt(last,round))}${metric('Swing liquidity above',highs.length,'Repeated highs')}${metric('Swing liquidity below',lows.length,'Repeated lows')}${metric('Best bid / ask',nfmt(+bids[0][0],round)+' / '+nfmt(+asks[0][0],round),'Live depth snapshot')}</div><div class="mav-t3-grid">${card('Buy-side liquidity · above price',fmtClusters(highs,'dn'))}${card('Sell-side liquidity · below price',fmtClusters(lows,'up'))}</div><div class="mav-t3-grid">${card('Largest visible bid levels',wall(bids).map(x=>`<div class="r2 up"><span>${nfmt(x.p,round)}</span><b>$${nfmt(x.n,0)}</b></div>`).join(''))}${card('Largest visible ask levels',wall(asks).map(x=>`<div class="r2 dn"><span>${nfmt(x.p,round)}</span><b>$${nfmt(x.n,0)}</b></div>`).join(''))}</div>${card('What this map means',`<ul class="mav-t3-list"><li><b>Buy-side liquidity:</b> repeated swing highs above price can mark areas where breakout buy-stops and short stops may cluster.</li><li><b>Sell-side liquidity:</b> repeated swing lows below price can mark areas where sell-stops and long stops may cluster.</li><li><b>Visible order book:</b> resting orders near price are exchange-specific and can be cancelled. They are not the same as stop-loss liquidity.</li><li><b>Sweep:</b> price trades through a prior level and then reclaims/rejects it. A wick alone is not confirmation; inspect close, follow-through and flow.</li><li><b>Acceptance:</b> sustained trading beyond a level is different from a quick liquidity grab. Compare candle closes and volume.</li></ul><p class="mav-t3-sub">Swing clusters are heuristic counts within a tolerance band. This is not a true aggregated liquidation heatmap.</p>`)}${card('External liquidation intelligence',`<p>For exchange liquidation clusters and leverage heatmaps, open the provider map. The chart is hosted by CoinGlass and is not reconstructed from invented local values.</p><a class="b s w" target="_blank" rel="noopener" href="https://www.coinglass.com/pro/futures/LiquidationMap?symbol=${encodeURIComponent((S.sel||'BTC').replace('USDT',''))}">Open CoinGlass Liquidation Map ↗</a><p class="mav-t3-sub">Provider access, symbol coverage and historical depth depend on your CoinGlass plan.</p>`)}` }catch(e){if(el)el.innerHTML=card('Liquidity map unavailable',`<p>${escV(e.message)}</p><p>Neither swing pools nor order-book levels are fabricated when feeds fail.</p>`)} }
+/* Liquidity Vision: provider heatmap stays above the original analysis blocks. */
+SP['terminal:Liquidity Vision']=()=>{S.lvPeriod=S.lvPeriod||'24h';setTimeout(renderLiquidityVisionT3,60);return `<h1>Liquidity Vision</h1>${termHeadClean()}<div class="row mav-t3-toolbar lv-topbar"><span class="mav-chip">Liquidity analysis · Binance Futures</span><button class="b s w" data-a="t3-lv-refresh">Refresh data</button></div>
+<section class="c mav-t3-card lv-provider-card"><div class="lv-provider-head"><div><h3>Liquidation Heatmap · Live events</h3><span class="mav-t3-sub">${escV((S.sel||'BTC').toUpperCase())} · observed Binance Futures liquidations</span></div><span class="lv-provider-mark">LIVE FEED</span></div>
+<div class="lv-periods" role="group" aria-label="Heatmap timeframe">${[['12h','12H'],['24h','24H'],['3d','3D'],['7d','7D'],['30d','30D']].map(([v,l])=>`<button class="b s ${S.lvPeriod===v?'lv-active':''}" data-a="t3-lv-period" data-period="${v}">${l}</button>`).join('')}</div>
+<div id="lv-heatmap-body"><div class="c mu">Connecting to liquidation stream…</div></div>
+<p class="mav-t3-sub lv-footnote">Only real force-order events received by this browser are plotted. The selected period filters locally collected events; it cannot backfill events from before the stream was connected.</p></section>
+<section class="c mav-t3-card lv-provider-card"><div class="lv-provider-head"><div><h3>Aggregated liquidation map</h3><span class="mav-t3-sub">Cross-exchange model and historical coverage</span></div><span class="lv-provider-mark">COINGLASS</span></div><div class="lv-provider-message"><b>Open the interactive CoinGlass map</b><p>CoinGlass provides a separate cross-exchange liquidation heatmap model. Availability and historical depth depend on the provider plan.</p><a class="b s w" target="_blank" rel="noopener" href="https://www.coinglass.com/pro/futures/LiquidationMap?symbol=${encodeURIComponent((S.sel||'BTC').replace('USDT',''))}">Open CoinGlass map ↗</a></div></section>
+<div class="lv-original-heading"><h2>Liquidity analysis</h2><span class="mav-t3-sub">Original MAVORA tools</span></div><div id="lv-legacy-body"><div class="c mu">Loading liquidity analysis…</div></div>`};
+async function renderLiquidityVisionT3(){
+ const el=$('lv-legacy-body');if(!el)return;
+ const link=$('.lv-provider-message a');if(link)link.href=`https://www.coinglass.com/pro/futures/LiquidationMap?symbol=${encodeURIComponent((S.sel||'BTC').replace('USDT',''))}`;
+ renderLiquidityVisionLegacyT3();
+ renderLvObservedHeatmap();
+}
 
+function startLvLiquidationStream(){
+ if(window.__MAV_LV_LIQ_SOCKET&&window.__MAV_LV_LIQ_SOCKET.readyState<=1)return;
+ window.__MAV_LV_LIQ_EVENTS=window.__MAV_LV_LIQ_EVENTS||[];
+ try{const saved=JSON.parse(localStorage.getItem('mavora_lv_liq_events')||'[]');if(Array.isArray(saved))window.__MAV_LV_LIQ_EVENTS=saved.slice(-5000)}catch(_){}
+ try{
+  const ws=new WebSocket('wss://fstream.binance.com/ws/!forceOrder@arr');window.__MAV_LV_LIQ_SOCKET=ws;
+  ws.onmessage=e=>{try{const d=JSON.parse(e.data),o=d.o||d;if(!o.s||!o.ap||!o.q)return;const item={symbol:o.s.replace(/USDT$/,''),side:o.S,price:+o.ap,qty:+o.q,usd:+o.ap*+o.q,time:+(d.E||Date.now())};if(!Number.isFinite(item.price)||!Number.isFinite(item.usd)||item.price<=0||item.usd<=0)return;const a=window.__MAV_LV_LIQ_EVENTS;a.unshift(item);window.__MAV_LV_LIQ_EVENTS=a.slice(0,5000);if(a.length%10===0){try{localStorage.setItem('mavora_lv_liq_events',JSON.stringify(a))}catch(_){}}window.__MAV_LV_LIQ_LAST=Date.now();if(typeof S!=='undefined'&&S.mod==='terminal'&&typeof cs==='function'&&cs()==='Liquidity Vision')renderLvObservedHeatmap()}catch(_){}};
+  ws.onclose=()=>{window.__MAV_LV_LIQ_SOCKET=null};ws.onerror=()=>{try{ws.close()}catch(_){}};
+ }catch(_){window.__MAV_LV_LIQ_SOCKET=null}
+}
+function renderLvObservedHeatmap(){
+ const el=$('lv-heatmap-body');if(!el)return;startLvLiquidationStream();
+ const symbol=String(S.sel||'BTC').toUpperCase().replace(/USDT$/,'');
+ const periods={'12h':12*3600000,'24h':24*3600000,'3d':3*86400000,'7d':7*86400000,'30d':30*86400000};
+ const period=S.lvPeriod||'24h',cut=Date.now()-(periods[period]||periods['24h']);
+ const events=(window.__MAV_LV_LIQ_EVENTS||[]).filter(x=>x.symbol===symbol&&x.time>=cut&&x.price>0);
+ const max=Math.max(1,...events.map(x=>x.usd));
+ el.innerHTML=`<div class="row sp lv-heatmap-status"><span class="mav-status">${window.__MAV_LV_LIQ_SOCKET?.readyState===1?'LIVE · Binance Futures stream connected':'Connecting to Binance Futures stream…'}</span><span class="mav-status">${events.length} observed events</span></div>
+ <div class="lv-canvas-wrap"><canvas id="lv-live-heatmap" width="1000" height="340" aria-label="Observed liquidation events heatmap"></canvas></div>
+ <div class="lv-legend"><span><i class="lv-sell"></i> Long liquidations · SELL</span><span><i class="lv-buy"></i> Short liquidations · BUY</span></div>
+ <div class="lv-heatmap-summary">${events.length?`<span>Largest observed event: <b>$${nfmt(Math.max(...events.map(x=>x.usd)),0)}</b></span><span>Latest event: <b>${new Date(Math.max(...events.map(x=>x.time))).toLocaleTimeString()}</b></span>`:'No matching liquidation events collected in this period yet.'}</div>`;
+ const cv=$('lv-live-heatmap');if(!cv)return;const ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+ ctx.clearRect(0,0,W,H);ctx.fillStyle='#0b0d10';ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='#ffffff12';ctx.lineWidth=1;for(let i=1;i<6;i++){const y=i*H/6;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ if(!events.length){ctx.fillStyle='#9da6b1';ctx.font='20px sans-serif';ctx.textAlign='center';ctx.fillText('Waiting for real liquidation events',W/2,H/2);return}
+ const lo=Math.min(...events.map(x=>x.price)),hi=Math.max(...events.map(x=>x.price)),span=Math.max(hi-lo,lo*.001),bins=36,step=span/bins||1,groups=new Map();
+ events.forEach(x=>{const b=Math.max(0,Math.min(bins-1,Math.floor((x.price-lo)/step))),k=b+':'+x.side,g=groups.get(k)||{b,side:x.side,usd:0,count:0};g.usd+=x.usd;g.count++;groups.set(k,g)});
+ const maxBin=Math.max(1,...[...groups.values()].map(x=>x.usd));
+ for(const g of groups.values()){const y=H-(g.b+1)*H/bins,h=H/bins-2,w=Math.max(3,Math.sqrt(g.usd/maxBin)*W*.72);ctx.fillStyle=g.side==='SELL'?'rgba(231,121,112,.78)':'rgba(72,190,166,.78)';ctx.fillRect(0,y,w,h)}
+ ctx.fillStyle='#c6cbd2';ctx.font='13px sans-serif';ctx.textAlign='right';ctx.fillText(nfmt(hi,2),W-10,18);ctx.fillText(nfmt(lo,2),W-10,H-8);
+ ctx.textAlign='left';ctx.fillStyle='#9da6b1';ctx.fillText(`${events.length} events · ${period.toUpperCase()}`,12,20);
+}
+async function renderLiquidityVisionLegacyT3(){const el=$('lv-legacy-body');if(!el)return;el.innerHTML='<div class="c mu">Fetching candles and order book…</div>';try{const lvTf=({'12h':'5m','24h':'15m','3d':'1h','7d':'4h','30d':'1d'}[S.lvPeriod]||S.tf||'1h'),pair=encodeURIComponent(sym()),get=async u=>{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()};let k,d;try{[k,d]=await Promise.all([get(`https://data-api.binance.vision/api/v3/klines?symbol=${pair}&interval=${lvTf}&limit=150`),get(`https://data-api.binance.vision/api/v3/depth?symbol=${pair}&limit=100`)])}catch(_){const bar=lvTf==='1h'?'1H':lvTf==='4h'?'4H':lvTf==='1d'?'1D':lvTf,inst=encodeURIComponent(String(sym()).replace(/USDT$/,'-USDT')),[kc,book]=await Promise.all([get(`https://www.okx.com/api/v5/market/candles?instId=${inst}&bar=${bar}&limit=150`),get(`https://www.okx.com/api/v5/market/books?instId=${inst}&sz=100`)]);if(kc.code!=='0'||!kc.data?.length||book.code!=='0'||!book.data?.[0])throw Error('Market data unavailable');k=kc.data.slice().reverse();d={bids:book.data[0].bids,asks:book.data[0].asks}}if(!el.isConnected)return;const b=k.map(x=>({h:+x[2],l:+x[3],c:+x[4]})),last=b.at(-1).c,round=Math.max(2,Math.min(6,Math.ceil(-Math.log10(last))+2)),tol=Math.max(last*.0008,Math.pow(10,-round));const cluster=(key,side)=>{const m=[];b.forEach((x,i)=>{const p=x[key];let z=m.find(a=>Math.abs(a.p-p)<=tol);if(!z)m.push(z={p,n:0,first:i,last:i});z.n++;z.last=i});return m.filter(x=>x.n>=2).map(x=>({...x,dist:(x.p-last)/last*100,side})).filter(x=>side==='above'?x.p>last:x.p<last).sort((a,b)=>side==='above'?a.p-b.p:b.p-a.p).slice(0,7)};const highs=cluster('h','above'),lows=cluster('l','below'),bids=d.bids||[],asks=d.asks||[],mid=(+bids[0][0]+ +asks[0][0])/2,wall=a=>a.map(x=>({p:+x[0],q:+x[1],n:+x[0]*+x[1]})).sort((a,b)=>b.n-a.n).slice(0,5);const fmtClusters=(a,cl)=>a.map(x=>`<div class="r2 ${cl}"><span>${nfmt(x.p,round)} <small>touches ${x.n}</small></span><b>${pfmt(x.dist)}</b></div>`).join('')||'<p class="mu">No repeated swing level detected in this sample.</p>';el.innerHTML=`<div class="tm-grid">${metric('Last price',nfmt(last,round))}${metric('Swing liquidity above',highs.length,'Repeated highs')}${metric('Swing liquidity below',lows.length,'Repeated lows')}${metric('Best bid / ask',nfmt(+bids[0][0],round)+' / '+nfmt(+asks[0][0],round),'Live depth snapshot')}</div><div class="mav-t3-grid">${card('Buy-side liquidity · above price',fmtClusters(highs,'dn'))}${card('Sell-side liquidity · below price',fmtClusters(lows,'up'))}</div><div class="mav-t3-grid">${card('Largest visible bid levels',wall(bids).map(x=>`<div class="r2 up"><span>${nfmt(x.p,round)}</span><b>$${nfmt(x.n,0)}</b></div>`).join(''))}${card('Largest visible ask levels',wall(asks).map(x=>`<div class="r2 dn"><span>${nfmt(x.p,round)}</span><b>$${nfmt(x.n,0)}</b></div>`).join(''))}</div>${card('What this map means',`<ul class="mav-t3-list"><li><b>Buy-side liquidity:</b> repeated swing highs above price can mark areas where breakout buy-stops and short stops may cluster.</li><li><b>Sell-side liquidity:</b> repeated swing lows below price can mark areas where sell-stops and long stops may cluster.</li><li><b>Visible order book:</b> resting orders near price are exchange-specific and can be cancelled. They are not the same as stop-loss liquidity.</li><li><b>Sweep:</b> price trades through a prior level and then reclaims/rejects it. A wick alone is not confirmation; inspect close, follow-through and flow.</li><li><b>Acceptance:</b> sustained trading beyond a level is different from a quick liquidity grab. Compare candle closes and volume.</li></ul><p class="mav-t3-sub">Swing clusters are heuristic counts within a tolerance band. This is not a true aggregated liquidation heatmap.</p>`)}${card('External liquidation intelligence',`<p>For exchange liquidation clusters and leverage heatmaps, open the provider map. The chart is hosted by CoinGlass and is not reconstructed from invented local values.</p><a class="b s w" target="_blank" rel="noopener" href="https://www.coinglass.com/pro/futures/LiquidationMap?symbol=${encodeURIComponent((S.sel||'BTC').replace('USDT',''))}">Open CoinGlass Liquidation Map ↗</a><p class="mav-t3-sub">Provider access, symbol coverage and historical depth depend on your CoinGlass plan.</p>`)}` }catch(e){if(el)el.innerHTML=card('Liquidity map unavailable',`<p>${escV(e.message)}</p><p>Neither swing pools nor order-book levels are fabricated when feeds fail.</p>`)} }
 /* Risk: practical calculator with exposure and daily guardrails. */
 SP['terminal:Risk']=()=>{const r=Object.assign({bal:+(S.bal||10000),riskPct:0.5,entry:0,stop:0,target:0,lev:3,fee:0.05,slip:0.03,dailyPct:2},(S.pb&&S.pb.risk)||{});if(!r.entry&&typeof P==='function')r.entry=+P(S.sel)||0;return `<h1>Risk Manager</h1>${termHeadClean()}<div class="mav-t3-grid">${card('Position risk calculator',`<div class="pb-calc mav-t3-form"><label>Account equity ($)<input id="pb-bal" type="number" value="${r.bal}"></label><label>Risk per trade (%)<input id="pb-rp" type="number" step="0.1" value="${r.riskPct}"></label><label>Entry price<input id="pb-en" type="number" step="any" value="${r.entry||''}"></label><label>Stop price<input id="pb-st" type="number" step="any" value="${r.stop||''}"></label><label>Target price<input id="pb-tp" type="number" step="any" value="${r.target||''}"></label><label>Leverage (margin estimate)<input id="pb-lv" type="number" min="1" max="100" value="${r.lev}"></label><label>Fee per side (%)<input id="pb-fee" type="number" step="0.01" value="${r.fee}"></label><label>Slippage allowance (%)<input id="pb-sl" type="number" step="0.01" value="${r.slip}"></label><label>Daily loss limit (%)<input id="pb-daily" type="number" step="0.1" value="${r.dailyPct}"></label></div><button class="b w" style="margin-top:12px" data-a="pb-calc">Calculate position</button><div class="pb-result" id="pb-res">Enter entry and stop to calculate size.</div>`)}${card('Risk framework',`<div class="mav-t3-deriv-guide"><div><b>1. Define invalidation</b><span>Stop must mark the point where the trade thesis is wrong, not an arbitrary amount of pain.</span></div><div><b>2. Convert risk to size</b><span>Cash risk divided by stop distance gives quantity before costs. Fees and slippage reduce effective reward.</span></div><div><b>3. Check margin separately</b><span>Leverage changes required margin and liquidation proximity. It does not reduce the economic loss at the stop.</span></div><div><b>4. Aggregate exposure</b><span>BTC, ETH and correlated alt positions can share one factor risk. Sum their downside scenarios.</span></div><div><b>5. Daily circuit breaker</b><span>Stop opening new trades when the daily loss limit or rule-violation limit is reached.</span></div><div><b>6. Event & liquidity buffer</b><span>Widening spreads, funding windows and macro releases can cause slippage beyond the model.</span></div></div>`)}${card('Pre-trade safety checklist',`<ul class="mav-t3-list"><li>Entry, stop and target are written before order placement.</li><li>Position size includes fees, funding and expected slippage.</li><li>Liquidation price is not used as a stop-loss.</li><li>Open correlated positions fit within one portfolio risk budget.</li><li>Maximum daily loss and maximum consecutive losses are defined.</li><li>No trade is taken when key market data is stale or contradictory.</li></ul><p class="mav-t3-sub">Paper / analysis calculator only. It does not submit orders or guarantee stop execution at the entered price.</p>`)}</div>`};
 
@@ -7642,7 +7762,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  if(a==='t3-tf'){S.tf=b.dataset.tf;try{sv()}catch(e){}render();kl(S.sel,S.tf);}
  if(a==='t3-ind'){const k=b.dataset.ind;indicatorState()[k]=b.checked;try{sv()}catch(e){}const d=b.closest('details');if(d)d.open=true;if(typeof draw==='function'&&!S.tv)draw();loadChartIndicators();}
  if(a==='t3-ind-done'){const d=b.closest('details');if(d)d.open=false;}
- if(a==='t3-flow-refresh')renderFlowT3();if(a==='t3-book-refresh')renderBookT3();if(a==='t3-der-refresh')renderDerivativesT3();if(a==='t3-lv-refresh')renderLiquidityVisionT3();
+ if(a==='t3-flow-refresh')renderFlowT3();if(a==='t3-book-refresh')renderBookT3();if(a==='t3-der-refresh')renderDerivativesT3();if(a==='t3-lv-refresh')renderLiquidityVisionT3();if(a==='t3-lv-period'){S.lvPeriod=b.dataset.period||'24h';renderLiquidityVisionT3();}
  if(a==='t3-alert-add'){const symbol=($('pa-symbol')?.value||S.sel||'BTC').toUpperCase().replace(/USDT$/,'');const level=+($('pa-level')?.value||0),cond=$('pa-cond')?.value||'above';if(!symbol||!(level>0))return;S.proAlerts=S.proAlerts||[];S.proAlerts.push({id:Date.now(),symbol,level,cond,fired:false});try{sv()}catch(e){}renderAlertList();}
  if(a==='t3-alert-del'){S.proAlerts=(S.proAlerts||[]).filter(x=>String(x.id)!==String(b.dataset.id));try{sv()}catch(e){}renderAlertList();}
  if(a==='t3-alert-clear'){S.proAlerts=(S.proAlerts||[]).filter(x=>!x.fired);try{sv()}catch(e){}renderAlertList();}
@@ -14316,7 +14436,324 @@ html body #pg .mav-t3-chart-layout.mav-t3-tv-mode #tvw iframe {
 }
 </style>
 
-</body>
+<style id="mavora-signal-plan-volume-levels-v1-css">
+.mvp-v{border:1px solid rgba(128,128,128,.32);border-radius:14px;padding:12px;margin-top:10px}
+.mvp-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:7px;margin-top:8px}
+.mvp-g div{background:rgba(128,128,128,.12);border-radius:10px;padding:7px 9px}
+.mvp-g small{display:block;opacity:.6;font-size:10px}.mvp-g b{font-size:13px}
+.mvp-t{width:100%;font-size:12px;border-collapse:collapse;margin-top:8px}.mvp-t td,.mvp-t th{padding:5px 4px;text-align:left;border-bottom:1px solid rgba(128,128,128,.2)}
+.mvp-n{font-size:12px;line-height:1.5;opacity:.82;margin-top:6px}
+.mvp-ul{margin:8px 0 0;padding:0;list-style:none;font-size:12px;line-height:1.55}
+</style>
+<script id="mavora-signal-plan-volume-levels-v1">
+(()=>{'use strict';if(window.__MAV_SPVL)return;window.__MAV_SPVL=1;
+const LS='mavora.chart.volume-levels.v1',$=(s,r=document)=>r.querySelector(s);
+let cfg={on:0,range:'vis'};try{Object.assign(cfg,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(_){}cfg.range='vis';
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(cfg))}catch(_){}};
+const fp=v=>!Number.isFinite(v)?'—':v>=1000?v.toLocaleString('en-US',{maximumFractionDigits:2}):v>=1?v.toFixed(3):v.toFixed(5);
+
+/* ---------- Volume Profile: POC, область стоимости, объёмные уровни ---------- */
+function profile(bars,N=60){
+ bars=(bars||[]).filter(b=>b&&b.h>=b.l&&b.v>=0);if(bars.length<10)return null;
+ let hi=-1e99,lo=1e99;for(const b of bars){if(b.h>hi)hi=b.h;if(b.l<lo)lo=b.l}
+ if(!(hi>lo))return null;const st=(hi-lo)/N,v=new Array(N).fill(0);let tot=0;
+ for(const b of bars){const a=Math.max(0,Math.floor((b.l-lo)/st)),z=Math.min(N-1,Math.floor((b.h-lo)/st)),n=z-a+1;for(let i=a;i<=z;i++)v[i]+=b.v/n;tot+=b.v}
+ if(!(tot>0))return null;let p=0;for(let i=1;i<N;i++)if(v[i]>v[p])p=i;
+ let l=p,h=p,acc=v[p];while(acc<tot*.7&&(l>0||h<N-1)){const dn=l>0?v[l-1]:-1,up=h<N-1?v[h+1]:-1;if(up>=dn){h++;acc+=v[h]}else{l--;acc+=v[l]}}
+ const mean=tot/N,pk=[];for(let i=1;i<N-1;i++)if(v[i]>=v[i-1]&&v[i]>=v[i+1]&&v[i]>mean*1.35&&i!==p)pk.push(i);
+ pk.sort((a,b)=>v[b]-v[a]);const lv=[];for(const i of pk){if(lv.every(j=>Math.abs(j-i)>2))lv.push(i);if(lv.length>=5)break}
+ const px=i=>lo+(i+.5)*st;
+ return{lo,hi,st,v,tot,poc:px(p),pocI:p,vah:lo+(h+1)*st,val:lo+l*st,levels:lv.map(i=>({p:px(i),sh:v[i]/tot*100}))}
+}
+window.MAVVP={profile};
+
+/* ---------- Оверлей на графике Terminal → Charts ---------- */
+function drawVP(c){
+ if(!cfg.on)return;const z=window.__MAV_CHART_TRANSFORM;if(!z||!z.bars||!z.visibleBars||!z.visibleBars.length)return;
+ const src=cfg.range==='vis'?z.visibleBars:z.bars.slice(-(+cfg.range||500)),P=profile(src);if(!P)return;
+ const last=z.visibleBars[z.visibleBars.length-1].c,bot=z.T+z.ph,Y=p=>bot-(p-z.lo)/(z.hi-z.lo)*z.ph,mx=Math.max(...P.v);
+ c.save();c.beginPath();c.rect(z.L,z.T,z.pw,z.ph);c.clip();
+ c.fillStyle='rgba(255,255,255,.035)';c.fillRect(z.L,Y(P.vah),z.pw,Y(P.val)-Y(P.vah));
+ for(let i=0;i<P.v.length;i++){const y0=Y(P.lo+i*P.st),y1=Y(P.lo+(i+1)*P.st);if(y0<z.T||y1>bot)continue;c.fillStyle=i===P.pocI?'rgba(255,255,255,.34)':'rgba(255,255,255,.12)';c.fillRect(z.L,y1,P.v[i]/mx*z.pw*.16,Math.max(1,y0-y1-1))}
+ const line=(p,col,lab,dash,lw)=>{const y=Y(p);if(y<z.T||y>bot)return;c.strokeStyle=col;c.lineWidth=lw||1;c.setLineDash(dash||[]);c.beginPath();c.moveTo(z.L,Math.round(y)+.5);c.lineTo(z.L+z.pw,Math.round(y)+.5);c.stroke();c.setLineDash([]);c.font='600 10px system-ui,sans-serif';c.textAlign='right';c.textBaseline='bottom';c.fillStyle=col;c.fillText(lab,z.L+z.pw-4,y-2)};
+ line(P.vah,'rgba(200,210,222,.55)','VAH '+fp(P.vah),[2,4]);line(P.val,'rgba(200,210,222,.55)','VAL '+fp(P.val),[2,4]);
+ P.levels.forEach(l=>{const s=l.p<last;line(l.p,s?'rgba(48,209,88,.9)':'rgba(255,69,58,.9)',(s?'S ':'R ')+fp(l.p)+' · '+l.sh.toFixed(1)+'%',[6,4])});
+ line(P.poc,'#ffffff','POC '+fp(P.poc),[],1.6);
+ c.restore()
+}
+const prevOv=window.__mavOverlay;
+window.__mavOverlay=function(c){if(prevOv)prevOv.apply(this,arguments);try{drawVP(c)}catch(_){}};
+
+/* ---------- Кнопка и пункт в меню Indicators ---------- */
+const redraw=()=>{try{if(typeof draw==='function')draw()}catch(_){}};
+function toggle(v){cfg.on=v===undefined?!cfg.on:!!v;save();sync();redraw()}
+function sync(){document.querySelectorAll('[data-mvp-chk]').forEach(i=>{i.checked=!!cfg.on})}
+function inject(){
+ document.querySelectorAll('.mav-t3-ind-list').forEach(l=>{if($('[data-mvp-chk]',l))return;const lb=document.createElement('label');lb.className='mav-t3-ind';
+  lb.innerHTML='<input type="checkbox" data-mvp-chk><span><b>Volume Levels (VP)</b><small>Volume · POC, VAH/VAL и уровни S/R по объёму для выбранного ТФ</small></span>';
+  const a=$('.mav-t3-ind-actions',l);a?l.insertBefore(lb,a):l.appendChild(lb)});
+ sync()
+}
+let q=0;new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;inject()})}).observe(document.body,{subtree:true,childList:true});inject();
+document.addEventListener('change',e=>{const t=e.target;if(t.matches&&t.matches('[data-mvp-chk]'))toggle(t.checked)},true);
+
+/* ---------- AI → CORE: Trade Plan по нескольким таймфреймам ---------- */
+const ST=window.__MAV_PLAN_ST=window.__MAV_PLAN_ST||{sym:null,busy:0,res:null,err:''};
+const TFS=[['15m',.5],['1h',1],['4h',1.5],['1d',2]],
+ VAR=[['Скальп','15m','1h','минуты — часы'],['Интрадей','1h','4h','часы — 1–2 дня'],['Свинг','4h','1d','дни — недели']];
+const ema=(a,n)=>{const k=2/(n+1);let e=a[0];return a.map(v=>e=v*k+e*(1-k))};
+const rsi=(a,n=14)=>{let g=0,l=0;for(let i=1;i<=n;i++){const d=a[i]-a[i-1];d>0?g+=d:l-=d}g/=n;l/=n;for(let i=n+1;i<a.length;i++){const d=a[i]-a[i-1];g=(g*(n-1)+Math.max(d,0))/n;l=(l*(n-1)+Math.max(-d,0))/n}return l?100-100/(1+g/l):100};
+const atr=(b,n=14)=>{let a=0;for(let i=1;i<b.length;i++){const tr=Math.max(b[i].h-b[i].l,Math.abs(b[i].h-b[i-1].c),Math.abs(b[i].l-b[i-1].c));a=i<=n?(a*(i-1)+tr)/i:(a*(n-1)+tr)/n}return a};
+async function load(sym){const out={};await Promise.all(TFS.map(async([tf])=>{const r=await fetch('https://api.binance.com/api/v3/klines?symbol='+encodeURIComponent(sym)+'USDT&interval='+tf+'&limit=300');if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json();if(!Array.isArray(j)||j.length<60)throw Error('мало свечей '+tf);out[tf]=j.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}))}));return out}
+function analyze(d){
+ const R={};
+ for(const[tf,wt]of TFS){const b=d[tf],c=b.map(x=>x.c),e20=ema(c,20).at(-1),e50=ema(c,50).at(-1),r=rsi(c),a=atr(b),px=c.at(-1),prior=b.slice(-21,-1),
+  av=prior.reduce((s,x)=>s+x.v,0)/20,vr=av?b.at(-2).v/av:1,sc=(px>e50?1:-1)+(e20>e50?1:-1)+(r>55?1:r<45?-1:0);
+  R[tf]={tf,wt,px,e20,e50,r,a,vr,sc,bias:sc>=2?1:sc<=-2?-1:0,pf:profile(b.slice(-200)),hi:Math.max(...prior.map(x=>x.h)),lo:Math.min(...prior.map(x=>x.l))}}
+ let sw=0,ss=0;TFS.forEach(([tf,w])=>{sw+=w;ss+=w*R[tf].sc});const nrm=ss/(sw*3),dir=nrm>.25?1:nrm<-.25?-1:0;
+ let ag=0;TFS.forEach(([tf,w])=>{if(R[tf].bias===dir)ag+=w});
+ return{R,dir,conf:Math.round(ag/sw*100),nrm}
+}
+function variant([name,etf,ftf,hold],R,dir){
+ const E=R[etf],F=R[ftf];let d=F.bias!==0?F.bias:E.bias,note='';
+ if(!F.bias&&!E.bias){d=0;note='оба таймфрейма без выраженного направления'}
+ else if(F.bias&&E.bias===-F.bias){d=0;note=etf+' идёт против '+ftf+' — вход против старшего тренда'}
+ else if(!F.bias)note=ftf+' нейтрален — снизьте размер вдвое';
+ const o={name,etf,ftf,hold,d,note};if(!d)return o;
+ const px=E.px,at=E.a,lim=d>0?(E.e20<px?Math.max(E.e20,px-at):px):(E.e20>px?Math.min(E.e20,px+at):px),ent=lim;
+ let sl=d>0?Math.min(E.lo,ent-1.2*at)-.25*at:Math.max(E.hi,ent+1.2*at)+.25*at;if(Math.abs(ent-sl)>3.5*at)sl=ent-d*3.5*at;
+ const dist=Math.abs(ent-sl),tp=[1,2,3].map(k=>ent+d*dist*k);
+ const lv=E.pf?[E.pf.poc,E.pf.vah,E.pf.val,...E.pf.levels.map(l=>l.p)]:[],ahead=lv.filter(p=>d>0?p>ent:p<ent).sort((a,b)=>Math.abs(a-ent)-Math.abs(b-ent));
+ const eqv=typeof eq==='function'?+eq()||0:0,risk=eqv*.01;
+ Object.assign(o,{px,lim,sl,tp,dist,rr:dist?Math.abs(tp[1]-ent)/dist:0,vt:ahead.find(p=>Math.abs(p-ent)>=.5*dist&&Math.abs(p-ent)<=4*dist),blk:ahead.find(p=>Math.abs(p-ent)<dist),risk,qty:risk&&dist?risk/dist:0,
+  q:E.bias===d&&F.bias===d&&dir===d&&!(d>0?E.r>75:E.r<25)?'сильный':F.bias===d?'средний':'слабый'});if(d>0?E.r>75:E.r<25)o.note=(o.note?o.note+'. ':'')+'RSI '+E.r.toFixed(0)+' на '+etf+' — вход в экстремуме, лучше ждать отката к лимиту';
+ return o
+}
+const lab=d=>d>0?'LONG':d<0?'SHORT':'ЖДАТЬ',cls=d=>d>0?'up':d<0?'dn':'mu';
+function whyList(R){
+ const L=TFS.map(([tf])=>{const x=R[tf];return[x.bias,tf+': цена '+(x.px>x.e50?'выше':'ниже')+' EMA50, EMA20 '+(x.e20>x.e50?'выше':'ниже')+' EMA50, RSI '+x.r.toFixed(0)+(x.r>70?' (перекупленность)':x.r<30?' (перепроданность)':'')]});
+ const h=R['1h'];L.push([0,'Объём 1h: '+(h.vr>=1.5?'всплеск ×':'×')+h.vr.toFixed(1)+' к среднему'+(h.pf?'; цена '+(h.px>h.pf.vah?'выше области стоимости (VAH '+fp(h.pf.vah)+')':h.px<h.pf.val?'ниже области стоимости (VAL '+fp(h.pf.val)+')':'внутри области стоимости, POC '+fp(h.pf.poc)):'')]);
+ L.push([0,'Волатильность 1h: ATR '+(h.a/h.px*100).toFixed(2)+'% от цены']);return L
+}
+function resHTML(r){
+ const V=VAR.map(v=>variant(v,r.R,r.dir)),dot=b=>'<span class="'+cls(b)+'">'+(b>0?'▲':b<0?'▼':'●')+'</span> ';
+ let h='<div class="mvp-v"><div class="row sp" style="gap:8px;flex-wrap:wrap"><b style="font-size:15px">'+r.sym+' · <span class="'+cls(r.dir)+'">'+lab(r.dir)+'</span></b><span class="mu">согласованность ТФ '+r.conf+'% · '+r.ts+'</span></div>'
+  +'<table class="mvp-t"><tr><th>ТФ</th><th>Тренд</th><th>RSI</th><th>ATR</th><th>Объём</th></tr>'+TFS.map(([tf])=>{const x=r.R[tf];return'<tr><td>'+tf+'</td><td>'+dot(x.bias)+(x.bias>0?'бычий':x.bias<0?'медвежий':'нейтр.')+'</td><td>'+x.r.toFixed(0)+'</td><td>'+(x.a/x.px*100).toFixed(2)+'%</td><td>×'+x.vr.toFixed(1)+'</td></tr>'}).join('')+'</table>'
+  +'<b style="display:block;margin-top:10px">Почему</b><ul class="mvp-ul">'+whyList(r.R).map(([b,t])=>'<li>'+dot(b)+t+'</li>').join('')+'</ul></div>';
+ V.forEach(v=>{h+='<div class="mvp-v"><div class="row sp" style="gap:8px;flex-wrap:wrap"><b>'+v.name+' · вход '+v.etf+' / фильтр '+v.ftf+'</b><span class="tag '+cls(v.d)+'">'+lab(v.d)+(v.d?' · '+v.q:'')+'</span></div>';
+  if(!v.d){h+='<div class="mvp-n">Сейчас не входить: '+v.note+'.</div></div>';return}
+  h+='<div class="mvp-g"><div><small>Рынок</small><b>'+fp(v.px)+'</b></div><div><small>Лимит (точка входа)</small><b>'+fp(v.lim)+'</b></div><div><small>Stop Loss</small><b class="dn">'+fp(v.sl)+'</b></div><div><small>TP1 · 1R</small><b class="up">'+fp(v.tp[0])+'</b></div><div><small>TP2 · 2R</small><b class="up">'+fp(v.tp[1])+'</b></div><div><small>TP3 · 3R</small><b class="up">'+fp(v.tp[2])+'</b></div><div><small>R:R до TP2</small><b>'+v.rr.toFixed(1)+'</b></div><div><small>Риск 1% PAPER</small><b>'+(v.risk?'$'+fp(v.risk)+' · '+fp(v.qty)+' ед.':'—')+'</b></div></div>'
+   +'<div class="mvp-n">Срок: '+v.hold+'. Отмена идеи: закрытие '+v.etf+' '+(v.d>0?'ниже ':'выше ')+fp(v.sl)+' или смена тренда на '+v.ftf+'.'+(v.note?' '+v.note+'.':'')
+   +(v.vt?' Ближайший объёмный уровень по ходу: '+fp(v.vt)+'.':'')+(v.blk?' Объёмный уровень '+fp(v.blk)+' стоит между входом и TP1 — возможна фиксация там.':'')+'</div></div>'});
+ return h+'<div class="mvp-n">Расчёт по EMA20/50, RSI14, ATR14 и профилю объёма реальных свечей Binance. Это не торговая рекомендация и не исполнение ордера: перед входом проверьте новости и свой риск.</div>'
+}
+function planSection(){
+ const sym=ST.sym||(typeof S!=='undefined'&&(S.aiCoreAsset||S.sel))||'BTC';
+ let h='<section class="c mvp-wrap" style="margin-top:12px"><div class="row sp" style="gap:10px;flex-wrap:wrap"><h3 style="margin:0">Trade Plan · мульти-таймфрейм</h3><span class="tag">Binance · правила</span></div><p class="mu" style="margin:6px 0 10px">Показывает, почему Long или Short, на каком таймфрейме входить, где точка входа, Stop Loss и Take Profit.</p><div class="row" style="gap:8px;flex-wrap:wrap"><select id="mvp-sym" style="width:auto">'+AS.map(a=>'<option'+(a.s===sym?' selected':'')+'>'+a.s+'</option>').join('')+'</select><button class="b w" type="button" data-mvplan="run">'+(ST.busy?'Загрузка…':'Построить план')+'</button></div>';
+ if(ST.err)h+='<div class="mvp-n">'+ST.err+'</div>';if(ST.res)h+=resHTML(ST.res);return h+'</section>'
+}
+if(typeof SP!=='undefined'&&SP['ai:CORE']){const p=SP['ai:CORE'];SP['ai:CORE']=function(){const h=p.apply(this,arguments),s=String(h),i=s.trimEnd().lastIndexOf('</div>');return i>0&&s.trimEnd().endsWith('</div>')?s.slice(0,i)+planSection()+s.slice(i):s+planSection()}}
+document.addEventListener('change',e=>{if(e.target&&e.target.id==='mvp-sym')ST.sym=e.target.value},true);
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-mvplan]');if(!b)return;e.preventDefault();if(ST.busy)return;
+ const sel=$('#mvp-sym');ST.sym=sel?sel.value:(ST.sym||'BTC');ST.busy=1;ST.err='';render();
+ try{ST.res=Object.assign({sym:ST.sym,ts:new Date().toLocaleString('ru')},analyze(await load(ST.sym)))}catch(er){ST.res=null;ST.err='Данные Binance недоступны ('+(er.message||er)+'). План не строится: синтетические свечи не используются.'}
+ ST.busy=0;render()},true);
+})();
+</script>
+
+<style id="mavora-extended-info-v1-css">
+.mvx{border:1px solid rgba(128,128,128,.3)!important;border-radius:20px!important;padding:16px!important;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,0) 96px),rgba(128,128,128,.06)!important}
+.mvx-head{display:flex;gap:11px;align-items:center;margin-bottom:12px}
+.mvx-i{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid currentColor;opacity:.85;display:grid;place-items:center;font:italic 700 14px/1 Georgia,serif}
+.mvx-head b{display:block;font-size:15px;line-height:1.25}.mvx-head small{display:block;opacity:.55;font-size:10px;letter-spacing:.09em;text-transform:uppercase;margin-top:2px}
+.mvx-more{margin-top:14px;display:grid;gap:8px}
+.mvx-more details{border:1px solid rgba(128,128,128,.28);border-radius:14px;padding:0 13px;background:rgba(128,128,128,.07)}
+.mvx-more summary{cursor:pointer;list-style:none;padding:11px 0;font-size:12px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.mvx-more summary::-webkit-details-marker{display:none}.mvx-more summary:after{content:'+';opacity:.6;font-size:17px;font-weight:400}.mvx-more details[open] summary:after{content:'–'}
+.mvx-more ul{margin:0 0 12px;padding-left:18px;font-size:12px;line-height:1.6;opacity:.86}.mvx-more li{margin:4px 0}
+</style>
+<script id="mavora-extended-info-v1">
+(()=>{'use strict';if(window.__MAV_MVX)return;window.__MAV_MVX=1;
+const X={
+'how to read this structure':{t:'Как читать структуру рынка',
+ w:['Направление совпадает на 1h и 4h (блок MTF alignment)','Цена закрепилась за последним swing закрытием свечи, а не одним проколом','Откат идёт на падающем объёме, продолжение на растущем'],
+ m:['Входить по младшему таймфрейму против старшего тренда','Считать любой прокол уровня пробоем','Ставить стоп ближе обычного ATR: его выбьет шум'],
+ c:['Совпадает ли направление на 1h и 4h?','Где инвалидация и сколько до неё в ATR?','Нет ли уровня, который мешает пути до TP1?']},
+'how to interpret flow':{t:'Как читать поток сделок',
+ w:['Рост цены сопровождается положительной delta','Крупные принты совпадают с реакцией цены и стакана','Покупательский перевес держится на нескольких обновлениях подряд'],
+ m:['Считать выборку aggTrades полной историей рынка','Смотреть delta без цены: плюс при падающей цене часто означает поглощение','Реагировать на одну крупную сделку'],
+ c:['Подтверждает ли цена направление delta?','Сколько принтов подряд идут в одну сторону?','Что показывают стакан и OI?']},
+'depth interpretation':{t:'Как читать глубину стакана',
+ w:['Стена стоит давно и не убирается при подходе цены','Дисбаланс держится 1–2 минуты, а не один снимок','Глубины хватает под ваш объём без большого проскальзывания'],
+ m:['Верить стенам: их часто снимают до исполнения','Не учитывать спред и проскальзывание при рыночном входе','Делать вывод по одному снимку стакана'],
+ c:['Хватает ли глубины под ваш объём?','Нет ли крупной стены между входом и TP1?','Держится ли дисбаланс дольше пары минут?']},
+'how to read derivatives together':{t:'Как читать деривативы вместе',
+ w:['Цена и OI растут при умеренном funding: здоровый тренд','Экстремальный funding против вашей стороны: риск сквиза','Расхождение long/short аккаунтов и топ-трейдеров как повод для осторожности'],
+ m:['Считать высокий funding сигналом разворота сам по себе','Сравнивать OI за разные периоды без учёта цены','Игнорировать basis и taker ratio'],
+ c:['Funding работает за вас или против?','OI растёт или падает вместе с ценой?','Согласны ли accounts, top traders и taker flow?']},
+'what this map means':{t:'Как читать карту ликвидности',
+ w:['Цена подходит к скоплению стопов на растущем объёме','После sweep цена возвращается внутрь диапазона (ложный пробой)','Сторона ликвидности совпадает со старшим трендом'],
+ m:['Считать каждый кластер магнитом: часть уровней не тестируется','Входить в сам sweep без подтверждения закрытием','Забывать про ликвидность с противоположной стороны'],
+ c:['Какая зона ближе, сверху или снизу?','Был ли sweep и вернулась ли цена за уровень?','Есть ли подтверждение закрытием свечи?']},
+'как читать крупные сделки':{t:'Как читать крупные сделки',
+ w:['Серия принтов в одну сторону вместе с реакцией цены и объёма','Совпадение с ростом OI и ровным funding','Подтверждение стаканом: заявки не уходят из книги'],
+ m:['Считать крупный BUY накоплением кита','Реагировать на одиночный принт','Не учитывать хеджирование и арбитраж'],
+ c:['Сколько крупных принтов подряд в одну сторону?','Сдвинулась ли цена после них?','Подтверждают ли стакан и деривативы?']},
+'что показывает spot':{t:'Что показывает спот-рынок',
+ w:['Рост spot-объёма вместе с ценой подтверждает реальный спрос','Spot ведёт движение, фьючерсы догоняют','Объём выше среднего без разовых аномалий'],
+ m:['Сравнивать объёмы монет разной капитализации напрямую','Игнорировать futures volume, funding и OI','Покупать рост на падающем spot-объёме'],
+ c:['Растёт ли spot-объём вместе с ценой?','Что показывают futures volume и OI?','Нет ли всплеска объёма без новостей?']},
+'scope & limitations':{t:'Охват и ограничения on-chain данных',
+ w:['Крупный приток на биржу может предшествовать продажам, отток чаще означает вывод в хранение','Сигнал сильнее, когда его подтверждают цена и стакан'],
+ m:['Считать любой перевод торговым сигналом','Забывать, что покрыты только ERC-20 на Ethereum и размеченные адреса','Путать внутренние переводы биржи с реальным притоком'],
+ c:['Это inflow, outflow или внутренний перевод?','Сколько это в USD относительно обычного оборота?','Подтверждает ли движение цена?']}};
+const SEC=[['w','Когда это работает'],['m','Типичные ошибки'],['c','Чек-лист перед входом']];
+function enh(){document.querySelectorAll('section:not([data-mvx])>h3').forEach(h=>{const d=X[h.textContent.trim().toLowerCase()];if(!d)return;const s=h.parentElement;s.dataset.mvx=1;s.classList.add('mvx');
+ const hd=document.createElement('div');hd.className='mvx-head';hd.innerHTML='<span class="mvx-i">i</span><div><b>'+d.t+'</b><small>Расширенные сведения</small></div>';h.replaceWith(hd);
+ const m=document.createElement('div');m.className='mvx-more';m.innerHTML=SEC.map(([k,n],i)=>'<details'+(i?'':' open')+'><summary>'+n+'</summary><ul>'+d[k].map(x=>'<li>'+x+'</li>').join('')+'</ul></details>').join('');s.appendChild(m)})}
+let q=0;new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;try{enh()}catch(_){}})}).observe(document.body,{subtree:true,childList:true});enh();
+})();
+</script>
+
+<style id="mavora-ai-extended-info-v1-css">
+.ai-expansion.mvx-ai{border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,0) 64px),rgba(128,128,128,.06)}
+.ai-expansion.mvx-ai>summary{justify-content:flex-start;gap:11px}
+.ai-expansion.mvx-ai>summary:after{margin-left:auto}
+.mvx-st{display:grid;gap:2px;min-width:0}.mvx-st b{font-size:14px;line-height:1.25}.mvx-st small{opacity:.55;font-size:10px;letter-spacing:.08em;text-transform:uppercase;font-weight:500}
+.ai-expansion.mvx-ai>.mvx-more{margin:4px 14px 14px}
+</style>
+<script id="mavora-ai-extended-info-v1">
+(()=>{'use strict';if(window.__MAV_MVXAI)return;window.__MAV_MVXAI=1;
+const A={
+'CORE':[['Прочитайте источник и число свечей, затем правило и причину','Сверьте вердикт с Trade Plan на 1h и 4h','Сохраняйте отчёты в Research для сравнения'],['Это локальные правила EMA20 и RSI14, а не обученная модель','Источник свечей помечен как неподтверждённый (DEMO)','VETO блокирует сигнал при высокой волатильности или без направления'],['Совпадает ли направление с Trade Plan?','Почему сработал или не сработал VETO?','Каков риск на сделку и где инвалидация?']],
+'Assistant':[['Спрашивайте про цену, RSI, PAPER-баланс, позиции и последний отчёт CORE','Быстрые вопросы подходят для типовых справок'],['Ответы строятся локально, внешней языковой модели нет','Неизвестные вопросы в сеть не уходят','Цена в ответе не является ценой исполнения'],['Нужен ответ по локальным данным, а не мнение?','Сверена ли цена с графиком?']],
+'Agents':[['Включайте только роли, нужные вашему сценарию','Состояние роли показывает настройку интерфейса'],['CORE пока не вызывает эти роли, это не телеметрия работы','EXECUTION ENGINE включить нельзя: реальные сделки не исполняются','Отключение роли не удаляет данные'],['Какие роли реально используются?','Нет ли ролей без источника данных (DISABLED)?']],
+'Research':[['Сравнивайте направления и долю VETO по активам','Полезные отчёты сохраняйте в Knowledge'],['Архив содержит только локальные расчёты этого браузера','Малая выборка не даёт статистических выводов','Отчёты DEMO не доказывают качество сигналов'],['Сколько отчётов в выборке?','Нормальна ли доля VETO для текущего рынка?']],
+'Paper Trading':[['Проверяйте идею на PAPER-счёте до реальных решений','Следите за экспозицией и сценарием ±1%'],['Нет проскальзывания, комиссий и ликвидности: результат оптимистичнее реального','Короткая серия сделок ничего не доказывает','Реальные средства не затрагиваются'],['Каков риск на сделку в % счёта?','Сколько позиций открыто одновременно?','Записана ли причина входа?']],
+'History':[['Разбирайте закрытые сделки по активам и исходам','Ищите повторяющиеся ошибки, а не отдельные убытки'],['История состоит только из локальных PAPER-сделок','При малом числе сделок выводы слабые'],['Какой актив приносит больше всего убытка?','Что общего у убыточных сделок?']],
+'Knowledge':[['Записывайте причину входа, вывод и урок','Добавляйте теги для быстрого поиска'],['Заметки хранятся только в localStorage этого браузера','Очистка данных браузера удалит заметки'],['Находится ли заметка по тегу?','Сделана ли копия важного?']],
+'Bot Lab 3D':[['Выберите роль и посмотрите её последние задачи','Сцена помогает понять связи ролей, но не измеряет результат'],['3D-сцена иллюстрация, а не данные о работе агентов','Каталог локальный, без серверной телеметрии'],['Какая роль отвечает за этот шаг?','Есть ли у роли задачи в очереди?']],
+'Pulse 3D':[['Смотрите на карточки: капитализация, доминация BTC, Fear & Greed','Сопоставляйте с графиком и деривативами'],['Сфера визуальная метафора, а не история','Это разовый снимок, не поток данных','Fear & Greed контекст, а не сигнал'],['Получены ли метрики (не «—»)?','Согласуется ли настроение с ценой и объёмом?']],
+'Agent HQ':[['Ставьте задачи ролям и следите за очередью','Фильтр по роли показывает нагрузку'],['Числа считаются из локальных настроек, не из серверной телеметрии','Задачи не запускают реальных действий'],['Какие задачи висят дольше всех?','Не перегружена ли одна роль?']]};
+const N=['Как использовать','Ограничения','Чек-лист'];
+function enh(){if(typeof S==='undefined'||S.mod!=='ai')return;document.querySelectorAll('details.ai-expansion:not([data-mvx])').forEach(d=>{const sub=typeof cs==='function'?cs():'',a=A[sub];if(!a)return;d.dataset.mvx=1;d.classList.add('mvx-ai');
+ const sm=d.querySelector(':scope>summary');if(sm)sm.innerHTML='<span class="mvx-i">i</span><span class="mvx-st"><b>Расширенные сведения</b><small>'+sub+' · локальные инструменты</small></span>';
+ const m=document.createElement('div');m.className='mvx-more';m.innerHTML=a.map((l,i)=>'<details'+(i?'':' open')+'><summary>'+N[i]+'</summary><ul>'+l.map(x=>'<li>'+x+'</li>').join('')+'</ul></details>').join('');d.appendChild(m)})}
+let q=0;new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;try{enh()}catch(_){}})}).observe(document.body,{subtree:true,childList:true});enh();
+})();
+</script>
+
+
+<style id="mavora-events-three-card-scroll-v4">
+/* Scroll shells preserve the native card markup and styling. */
+#pg .ev-scroll-list{display:flex;flex-direction:column;gap:9px;min-height:0;min-width:0;max-width:100%;padding:1px 5px 1px 1px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#58616b transparent}
+#pg .ev-scroll-list::-webkit-scrollbar{width:5px}
+#pg .ev-scroll-list::-webkit-scrollbar-track{background:transparent}
+#pg .ev-scroll-list::-webkit-scrollbar-thumb{background:#46505a;border-radius:99px}
+#pg .ev-news-scroll>.mav-news-card{flex:0 0 auto;width:100%;box-sizing:border-box}
+#pg .ev-upcoming-scroll>.ev-card,#pg .ev-results-scroll>.ev-card{flex:0 0 auto;width:100%;box-sizing:border-box}
+#pg .ev-refresh{background:#f1f3f5!important;color:#11161b!important;border:1px solid #fff!important;font-weight:650!important;min-height:34px;padding:7px 15px!important}
+#pg .ev-refresh:hover{background:#fff!important;color:#000!important}
+#pg .ev-live.is-live{border-color:#315c48;color:#b8e4ca}
+#pg .ev-live.is-offline{border-color:#454b52;color:#aab2bb}
+#pg .ev-live.is-offline i{background:#89929b;box-shadow:none}
+#pg .ev-head h1{letter-spacing:-.04em}
+@media(max-width:600px){
+ #pg .ev-scroll-list{padding-right:3px;gap:8px;max-width:100%;touch-action:pan-y}
+ #pg .ev-news-scroll>.mav-news-card{margin-bottom:0!important}
+ #pg .ev-refresh{min-height:36px;padding:8px 15px!important}
+}
+</style>
+</body><style id="mavora-lv-v3">
+#pg .lv-v3-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0 16px;padding:12px 14px;border:1px solid rgba(255,255,255,.1);border-radius:16px;background:#101113}
+#pg .lv-v3-periods{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#pg .lv-v3-periods .lv-v3-active{background:#fff!important;color:#08090a!important;border-color:#fff!important}
+#pg .lv-v3-card{padding:16px!important;margin:12px 0 16px!important;border-radius:18px!important;background:linear-gradient(150deg,#111214,#0b0c0e)!important;border:1px solid rgba(255,255,255,.11)!important}
+#pg .lv-v3-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px}
+#pg .lv-v3-head h3{margin:0 0 4px;font-size:17px}
+#pg .lv-v3-meta{font-size:11px;color:#9299a3;line-height:1.45}
+#pg .lv-v3-badge{flex:none;border:1px solid #34373d;border-radius:99px;padding:5px 9px;color:#c4c8ce;font-size:9px;letter-spacing:.1em;white-space:nowrap}
+#pg .lv-v3-canvas-wrap{position:relative;width:100%;overflow:hidden;border:1px solid #25282e;border-radius:13px;background:#0b0c0e}
+#pg #lv-v3-heatmap{display:block;width:100%;height:300px}
+#pg .lv-v3-chart-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;font-size:10px;color:#9299a3}
+#pg .lv-v3-legend{display:inline-flex;align-items:center;gap:7px}
+#pg .lv-v3-legend i{display:inline-block;width:20px;height:7px;border-radius:3px;background:linear-gradient(90deg,#292c32,#d9dce1)}
+#pg .lv-v3-legend .lv-v3-line{width:20px;height:2px;border-radius:0;background:#fff}
+#pg .lv-v3-note{margin:8px 0 0;font-size:10px;line-height:1.45;color:#858c96}
+#pg .lv-v3-head-link{font-size:11px;color:#c8cdd4;text-decoration:none;white-space:nowrap}
+#pg .lv-v3-head-link:hover{color:#fff;text-decoration:underline}
+#pg .lv-v3-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 13px}
+#pg .lv-v3-stat{padding:9px 10px;border:1px solid #23262b;border-radius:11px;background:#0d0e10;min-width:0}
+#pg .lv-v3-stat span{display:block;color:#8f96a0;font-size:10px;margin-bottom:4px}
+#pg .lv-v3-stat b{font-size:12px;color:#f0f1f3;font-weight:600;overflow-wrap:anywhere}
+#pg .lv-v3-levels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#pg .lv-v3-side{padding:11px 12px;border:1px solid #23262b;border-radius:12px;background:#0d0e10;min-width:0}
+#pg .lv-v3-side-title{display:flex;align-items:center;gap:7px;margin:0 0 8px;color:#c7cbd1;font-size:11px;font-weight:600}
+#pg .lv-v3-dot{width:7px;height:7px;border-radius:50%;background:#50c99a;flex:none}
+#pg .lv-v3-dot.ask{background:#e36a82}
+#pg .lv-v3-level{display:grid;grid-template-columns:minmax(62px,auto) minmax(25px,1fr) minmax(52px,auto);align-items:center;gap:7px;padding:6px 0;border-top:1px solid #1c1e22;font-size:10px}
+#pg .lv-v3-level:first-of-type{border-top:0}
+#pg .lv-v3-price{font-variant-numeric:tabular-nums;color:#e9ebee;font-weight:600;white-space:nowrap}
+#pg .lv-v3-bar{height:5px;border-radius:9px;background:#1b1d21;overflow:hidden}
+#pg .lv-v3-bar i{display:block;height:100%;border-radius:9px;background:#50c99a}
+#pg .lv-v3-bar.ask i{background:#e36a82}
+#pg .lv-v3-value{text-align:right;color:#bbc0c7;font-variant-numeric:tabular-nums;white-space:nowrap}
+#pg .lv-v3-empty{padding:14px 10px;color:#9299a3;font-size:11px;line-height:1.5}
+#pg .lv-v3-map-status{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:9px;color:#858c96;font-size:10px}
+@media(max-width:600px){#pg .lv-v3-card{padding:12px!important;border-radius:16px!important}#pg .lv-v3-toolbar{padding:10px;border-radius:14px}#pg .lv-v3-toolbar .b{min-height:38px;padding:8px 10px!important}#pg .lv-v3-periods{width:100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}#pg .lv-v3-periods .b{min-width:0;padding:8px 4px!important;font-size:11px}#pg #lv-v3-heatmap{height:250px}#pg .lv-v3-levels{gap:7px}#pg .lv-v3-side{padding:9px 8px}#pg .lv-v3-level{grid-template-columns:minmax(56px,auto) minmax(18px,1fr) minmax(47px,auto);gap:5px;font-size:9px}#pg .lv-v3-head h3{font-size:16px}}
+</style>
+<script id="mavora-lv-v3-script">
+(()=>{'use strict';
+const periods=[['12h','12H','5m',144],['24h','24H','15m',96],['3d','3D','1h',72],['7d','7D','4h',42],['30d','30D','1d',30]];
+const state=window.__MAV_LV_V3=window.__MAV_LV_V3||{events:null,candles:[],book:null,stamp:0,source:'',busy:false,seq:0,retry:0,paintQueued:false};
+const $=id=>document.getElementById(id);
+const coin=()=>String((typeof S!=='undefined'&&S.sel)||'BTC').toUpperCase().replace(/USDT$/,'').replace(/[^A-Z0-9]/g,'')||'BTC';
+const period=()=>periods.find(x=>x[0]===((typeof S!=='undefined'&&S.lvPeriod)||'24h'))||periods[1];
+const fmt=(v,d=2)=>Number.isFinite(+v)?new Intl.NumberFormat('ru-RU',{minimumFractionDigits:0,maximumFractionDigits:d}).format(+v):'—';
+const compact=v=>Number.isFinite(+v)?'$'+new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1}).format(+v):'—';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const current=()=>typeof S!=='undefined'&&S.mod==='terminal'&&typeof cs==='function'&&cs()==='Liquidity Vision';
+function loadEvents(){if(state.events)return;state.events=[];try{const prev=JSON.parse(localStorage.getItem('mavora_lv_liq_events')||'[]');if(Array.isArray(prev))state.events=prev.filter(x=>x&&x.symbol&&+x.time>0&&+x.price>0).slice(-5000)}catch(_){}if(Array.isArray(window.__MAV_LV_LIQ_EVENTS)){state.events=window.__MAV_LV_LIQ_EVENTS.slice(-5000)}}
+function queueHeatmap(){if(state.paintQueued)return;state.paintQueued=true;setTimeout(()=>{state.paintQueued=false;if(current())paintHeatmap()},240)}
+function startStream(){loadEvents();if(window.__MAV_LV_V3_SOCKET&&window.__MAV_LV_V3_SOCKET.readyState<=1)return;try{const ws=new WebSocket('wss://fstream.binance.com/ws/!forceOrder@arr');window.__MAV_LV_V3_SOCKET=ws;ws.onopen=()=>{state.source='Binance Futures live stream';if(current())setStatus()};ws.onmessage=e=>{try{const d=JSON.parse(e.data),o=d.o||d;if(!o.s||!o.ap||!o.q)return;const item={symbol:String(o.s).replace(/USDT$/,'').toUpperCase(),side:o.S,price:+o.ap,qty:+o.q,usd:+o.ap*+o.q,time:+(d.E||Date.now())};if(!(item.price>0&&item.usd>0&&Number.isFinite(item.time)))return;state.events.unshift(item);state.events=state.events.slice(0,5000);window.__MAV_LV_LIQ_EVENTS=state.events;window.__MAV_LV_LIQ_LAST=Date.now();if(state.events.length%10===0){try{localStorage.setItem('mavora_lv_liq_events',JSON.stringify(state.events))}catch(_){}}if(item.symbol===coin())queueHeatmap()}catch(_){}};ws.onclose=()=>{if(window.__MAV_LV_V3_SOCKET===ws)window.__MAV_LV_V3_SOCKET=null;if(current()){state.source='Binance stream reconnecting';setStatus()}clearTimeout(state.retry);state.retry=setTimeout(startStream,6000)};ws.onerror=()=>{try{ws.close()}catch(_){}}}catch(_){state.source='Live stream unavailable';if(current())setStatus()}}
+function setStatus(err=''){const st=$('lv-v3-status');if(st)st.textContent=err||((window.__MAV_LV_V3_SOCKET?.readyState===1?'LIVE · Binance Futures':'CONNECTING · Binance Futures')+' · '+coin()+' · '+period()[1]);const lm=$('lv-v3-map-status');if(lm)lm.textContent=err||((state.stamp?'Updated '+new Date(state.stamp).toLocaleTimeString('ru-RU'):'Loading market data')+' · '+(state.source||'Binance public market data'))}
+async function getJSON(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
+async function fetchCandles(symbol,bar,limit){const pair=symbol+'USDT';try{const rows=await getJSON(`https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(pair)}&interval=${bar}&limit=${limit}`);if(Array.isArray(rows)&&rows.length)return rows.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]})).filter(x=>x.t&&x.c).sort((a,b)=>a.t-b.t)}catch(_){}const okxBar=bar==='1h'?'1H':bar==='4h'?'4H':bar==='1d'?'1D':bar;const q=await getJSON(`https://www.okx.com/api/v5/market/candles?instId=${encodeURIComponent(symbol+'-USDT')}&bar=${okxBar}&limit=${limit}`);if(q.code!=='0'||!q.data?.length)throw Error('No candle data');return q.data.map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]})).filter(x=>x.t&&x.c).reverse()}
+async function fetchBook(symbol){try{const b=await getJSON(`https://data-api.binance.vision/api/v3/depth?symbol=${encodeURIComponent(symbol+'USDT')}&limit=100`);if(b?.bids?.length&&b?.asks?.length)return{bids:b.bids,asks:b.asks,source:'Binance Spot book'}}catch(_){}const q=await getJSON(`https://www.okx.com/api/v5/market/books?instId=${encodeURIComponent(symbol+'-USDT')}&sz=100`);const b=q?.data?.[0];if(q.code!=='0'||!b?.bids?.length||!b?.asks?.length)throw Error('No order book');return{bids:b.bids,asks:b.asks,source:'OKX Spot book'}}
+async function refresh(){const cv=$('lv-v3-heatmap');if(!cv||state.busy)return;const p=period(),s=coin(),seq=++state.seq;state.busy=true;setStatus('Loading live candles and order book…');startStream();try{const res=await Promise.allSettled([fetchCandles(s,p[2],p[3]),fetchBook(s)]);if(seq!==state.seq||!current())return;if(res[0].status==='fulfilled'){state.candles=res[0].value;state.source='Binance Spot price · Binance Spot book'}else{state.candles=[]}if(res[1].status==='fulfilled'){state.book=res[1].value;state.source=(res[1].value.source||'Exchange')+' · public live data'}else state.book=null;state.stamp=Date.now();paintHeatmap();paintMap();if(!state.candles.length)setStatus('Candles unavailable · check network');else if(!state.book){const st=$('lv-v3-map-status');if(st)st.textContent='Order book unavailable · no levels displayed'}else setStatus()}catch(e){if(seq===state.seq){setStatus('Live market data unavailable');paintMap()}}finally{if(seq===state.seq)state.busy=false}}
+function paintHeatmap(){const el=$('lv-v3-heatmap');if(!el)return;const c=el.getContext('2d');if(!c)return;const r=el.getBoundingClientRect(),w=Math.max(320,r.width||760),h=Math.max(220,r.height||300),dpr=Math.min(2,window.devicePixelRatio||1);el.width=Math.round(w*dpr);el.height=Math.round(h*dpr);c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);c.fillStyle='#0b0c0e';c.fillRect(0,0,w,h);const left=12,right=60,top=13,bottom=h-25,pw=w-left-right,ph=bottom-top;const candles=state.candles||[];if(!candles.length){c.fillStyle='#9aa0a8';c.font='12px system-ui';c.textAlign='center';c.fillText('Ожидание реальных рыночных данных',w/2,h/2);return}const pp=period(),cut=Date.now()-({'12h':43200000,'24h':86400000,'3d':259200000,'7d':604800000,'30d':2592000000}[pp[0]]||86400000),events=(state.events||[]).filter(x=>x.symbol===coin()&&x.time>=cut);const loT=candles[0].t,hiT=candles[candles.length-1].t+({'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000}[pp[2]]||3600000);let lo=Math.min(...candles.map(x=>x.l)),hi=Math.max(...candles.map(x=>x.h));for(const e of events)if(e.time>=loT&&e.time<=hiT){lo=Math.min(lo,e.price);hi=Math.max(hi,e.price)}const pad=Math.max((hi-lo)*.045,Math.abs(hi)*.0005,0.000001);lo-=pad;hi+=pad;const span=hi-lo||1;const xAt=t=>left+Math.max(0,Math.min(1,(t-loT)/(hiT-loT||1)))*pw;const yAt=p=>top+(hi-p)/span*ph;
+for(let i=0;i<=4;i++){const y=top+ph*i/4;c.strokeStyle='#ffffff12';c.lineWidth=1;c.beginPath();c.moveTo(left,y);c.lineTo(left+pw,y);c.stroke();c.fillStyle='#8c929b';c.font='10px system-ui';c.textAlign='right';c.fillText(fmt(hi-span*i/4,Math.abs(hi)>100?0:4),w-5,y+3)}
+const cols=68,rows=42,grid=Array.from({length:rows},()=>new Float64Array(cols));for(const e of events){if(e.time<loT||e.time>hiT||e.price<lo||e.price>hi)continue;const xi=Math.min(cols-1,Math.max(0,Math.floor((e.time-loT)/(hiT-loT||1)*cols))),yi=Math.min(rows-1,Math.max(0,Math.floor((e.price-lo)/(span)*rows)));const v=Math.log1p(Math.max(0,e.usd));for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const xx=xi+dx,yy=yi+dy;if(xx>=0&&xx<cols&&yy>=0&&yy<rows)grid[yy][xx]+=v*(dx===0&&dy===0?1:.24)}}let max=0;for(const row of grid)for(const v of row)max=Math.max(max,v);if(max>0){const cw=pw/cols,ch=ph/rows;for(let yy=0;yy<rows;yy++)for(let xx=0;xx<cols;xx++){const v=grid[yy][xx];if(v<=0)continue;const z=Math.sqrt(v/max),a=.16+.72*z;c.fillStyle=`rgba(203,208,216,${a.toFixed(3)})`;c.fillRect(left+xx*cw,top+(rows-1-yy)*ch,Math.ceil(cw+0.4),Math.ceil(ch+0.3))}}
+const step=Math.max(1,Math.floor(candles.length/260));c.beginPath();candles.forEach((x,i)=>{if(i%step&&i!==candles.length-1)return;const xx=xAt(x.t),yy=yAt(x.c);if(i===0)c.moveTo(xx,yy);else c.lineTo(xx,yy)});c.strokeStyle='#f4f5f6';c.lineWidth=1.65;c.lineJoin='round';c.lineCap='round';c.stroke();const last=candles[candles.length-1],ly=yAt(last.c);c.setLineDash([4,5]);c.strokeStyle='#ffffff72';c.lineWidth=1;c.beginPath();c.moveTo(left,ly);c.lineTo(left+pw,ly);c.stroke();c.setLineDash([]);c.fillStyle='#f0f1f3';c.fillRect(left+pw+5,Math.max(top,Math.min(bottom-16,ly-8)),right-10,17);c.fillStyle='#101114';c.font='bold 10px system-ui';c.textAlign='center';c.fillText(fmt(last.c,Math.abs(last.c)>100?2:5),left+pw+5+(right-10)/2,Math.max(top+11,Math.min(bottom-4,ly+4)));
+c.fillStyle='#858c95';c.font='9px system-ui';c.textAlign='left';c.fillText(new Date(loT).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),left,bottom+17);c.textAlign='right';c.fillText(new Date(hiT).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),left+pw,bottom+17);const status=$('lv-v3-heatmap-count');if(status)status.textContent=events.length?`${events.length.toLocaleString('ru-RU')} наблюдаемых событий · ${pp[1]}`:`Нет событий за ${pp[1]} · показана реальная цена`;setStatus()}
+function wallRows(levels,side){const usable=(levels||[]).map(x=>({p:+x[0],q:+x[1]})).filter(x=>x.p>0&&x.q>0).map(x=>({...x,n:x.p*x.q}));const mid=usable.length?0:0;const chosen=usable.sort((a,b)=>b.n-a.n).slice(0,5).sort((a,b)=>side==='bid'?b.p-a.p:a.p-b.p);const max=Math.max(1,...chosen.map(x=>x.n));if(!chosen.length)return'<div class="lv-v3-empty">Нет доступных уровней</div>';return chosen.map(x=>`<div class="lv-v3-level"><span class="lv-v3-price">${fmt(x.p,Math.abs(x.p)>100?2:5)}</span><span class="lv-v3-bar ${side==='ask'?'ask':''}"><i style="width:${Math.max(4,Math.round(x.n/max*100))}%"></i></span><span class="lv-v3-value">${compact(x.n)} <small>${((x.p-(state.book?.mid||x.p))/(state.book?.mid||x.p)*100).toFixed(2)}%</small></span></div>`).join('')}
+function paintMap(){const el=$('lv-v3-map-body');if(!el)return;const c=state.candles||[],book=state.book;if(!book){el.innerHTML='<div class="lv-v3-empty">Стакан сейчас недоступен. Уровни не подменяются расчетными данными.</div>';return}const bids=book.bids||[],asks=book.asks||[],bb=+bids[0]?.[0],ba=+asks[0]?.[0],mid=(bb+ba)/2,low=c.length?Math.min(...c.map(x=>x.l)):NaN,high=c.length?Math.max(...c.map(x=>x.h)):NaN,spread=mid?(ba-bb)/mid*100:NaN;book.mid=mid;el.innerHTML=`<div class="lv-v3-stats"><div class="lv-v3-stat"><span>Текущая цена</span><b>${fmt(mid,Math.abs(mid)>100?2:5)}</b></div><div class="lv-v3-stat"><span>Диапазон ${period()[1]}</span><b>${Number.isFinite(low)?fmt(low,Math.abs(low)>100?0:4)+' — '+fmt(high,Math.abs(high)>100?0:4):'—'}</b></div><div class="lv-v3-stat"><span>Спред</span><b>${Number.isFinite(spread)?spread.toFixed(3)+'%':'—'}</b></div></div><div class="lv-v3-levels"><div class="lv-v3-side"><div class="lv-v3-side-title"><i class="lv-v3-dot"></i>Покупатели · bids</div>${wallRows(bids,'bid')}</div><div class="lv-v3-side"><div class="lv-v3-side-title"><i class="lv-v3-dot ask"></i>Продавцы · asks</div>${wallRows(asks,'ask')}</div></div>`;setStatus()}
+function headMarkup(symbol){const list=[...new Set([symbol,'BTC','ETH','SOL','BNB','XRP','DOGE','ADA','AVAX','LINK','TRX','DOT','LTC','BCH','UNI','NEAR','APT','SUI','OP','ARB'])];return `<div class="tm-head mav-t3-head"><label class="tm-badge">Актив <select id="t3-tm-sym" class="mav-terminal-symbol-select" style="background:#111;border:1px solid #333;color:#eee;border-radius:8px;padding:6px 9px">${list.map(x=>`<option value="${esc(x)}" ${x===symbol?'selected':''}>${esc(x)}</option>`).join('')}</select></label></div>`}
+function view(){if(typeof S==='undefined')return;S.lvPeriod=S.lvPeriod||'24h';const p=period(),s=coin(),cg=`https://www.coinglass.com/LiquidationHeatMap/${encodeURIComponent(s)}?model=2&range=${encodeURIComponent(p[0])}`;setTimeout(()=>{refresh();if(typeof renderLiquidityVisionLegacyT3==='function')renderLiquidityVisionLegacyT3()},80);return `<h1>Liquidity Vision</h1>${headMarkup(s)}<div class="lv-v3-toolbar"><div><div class="mav-t3-sub" style="margin-bottom:7px">Период для всех карточек</div><div class="lv-v3-periods" role="group" aria-label="Период данных">${periods.map(([v,l])=>`<button type="button" class="b s ${v===p[0]?'lv-v3-active':''}" data-lv-range="${v}" aria-pressed="${v===p[0]}">${l}</button>`).join('')}</div></div><button type="button" class="b s w" data-lv-refresh>Обновить</button></div><section class="c lv-v3-card"><div class="lv-v3-head"><div><h3>Liquidation Heatmap</h3><div class="lv-v3-meta">${esc(s)} · ${p[1]} · наблюдаемые ликвидации</div></div><a class="lv-v3-head-link" href="${cg}" target="_blank" rel="noopener noreferrer">CoinGlass ↗</a></div><div class="lv-v3-map-status"><span id="lv-v3-status">Подключение к реальным данным…</span><span id="lv-v3-heatmap-count">—</span></div><div class="lv-v3-canvas-wrap"><canvas id="lv-v3-heatmap" aria-label="Карта наблюдаемых ликвидаций и цены"></canvas></div><div class="lv-v3-chart-foot"><span class="lv-v3-legend"><i></i>Интенсивность ликвидаций</span><span class="lv-v3-legend"><i class="lv-v3-line"></i>Цена</span><span>Реальные события Binance Futures</span></div><p class="lv-v3-note">Это поток наблюдаемых ликвидаций, не прогноз зон и не расчет CoinGlass. События накапливаются, пока страница открыта.</p></section><section class="c lv-v3-card"><div class="lv-v3-head"><div><h3>Liquidity Map</h3><div class="lv-v3-meta">${esc(s)} · уровни стакана и ценовой диапазон ${p[1]}</div></div><span class="lv-v3-badge">LIVE BOOK</span></div><div id="lv-v3-map-body"><div class="lv-v3-empty">Загружаем реальную глубину рынка…</div></div><div class="lv-v3-map-status"><span id="lv-v3-map-status">Binance public market data · spot</span><a class="lv-v3-head-link" href="https://www.coinglass.com/pro/futures/LiquidationMap?symbol=${encodeURIComponent(s)}" target="_blank" rel="noopener noreferrer">Liquidation Map ↗</a></div></section><div class="lv-original-heading"><h2>Liquidity analysis</h2><span class="mav-t3-sub">Original MAVORA tools · same selected period</span></div><div id="lv-legacy-body"><div class="c mu">Loading original liquidity analysis…</div></div>`}
+SP['terminal:Liquidity Vision']=view;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-lv-range],[data-lv-refresh]');if(!b)return;e.preventDefault();if(b.hasAttribute('data-lv-range')){S.lvPeriod=b.getAttribute('data-lv-range')||'24h';try{sv()}catch(_){}if(typeof render==='function')render()}else{refresh();if(typeof renderLiquidityVisionLegacyT3==='function')renderLiquidityVisionLegacyT3()}},true);
+window.addEventListener('resize',()=>{if(current())paintHeatmap()},{passive:true});
+})();
+</script>
+<style id="mavora-liquidation-heatmap">
+#lv-body .lv-periods{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 14px}
+#lv-body .lv-periods .lv-active{border-color:#b9c0c8!important;background:#242a31!important;color:#fff!important;box-shadow:inset 0 0 0 1px #b9c0c8}
+#lv-body .lv-chart-card{padding:14px!important;overflow:hidden}
+#lv-body .lv-chart-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+#lv-body .lv-chart-head h3{margin:0 0 4px}
+#lv-body .lv-live-dot{font-size:9px;letter-spacing:.1em;color:#9da6b1;border:1px solid #343b44;border-radius:20px;padding:5px 8px;white-space:nowrap}
+#lv-body .lv-canvas-wrap{width:100%;min-width:0;overflow:hidden;border:1px solid #242a31;border-radius:10px;background:#0b0d10}
+#lv-body #lv-heatmap{display:block;width:100%;max-width:100%;touch-action:pan-y}
+#lv-body .lv-legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:11px;color:#aab1ba}
+#lv-body .lv-legend span{display:inline-flex;align-items:center;gap:6px}
+#lv-body .lv-legend i{display:inline-block;width:9px;height:9px;border-radius:2px}
+#lv-body .lv-sell{background:#e77970}#lv-body .lv-buy{background:#48bea6}
+#lv-body .lv-footnote{line-height:1.55;margin:10px 2px 4px}
+#lv-body .lv-explain p{margin:7px 0;line-height:1.5;color:#aeb5bf}
+#lv-body .lv-metrics{margin:10px 0 14px}
+@media(max-width:600px){#lv-body .lv-chart-card{padding:10px!important}#lv-body .lv-chart-head{align-items:flex-start}#lv-body .lv-legend{gap:9px;font-size:10px}#lv-body .lv-periods{gap:5px}#lv-body .lv-periods .b{padding:7px 10px!important}}
+</style>
+
 <script id="mavora-chart-live-kline-v1">
 (()=>{'use strict';
  let socket=null,key='',retryTimer=0,retryDelay=1000,base15=new Map(),lastStatus='';
@@ -15140,3 +15577,430 @@ html[data-theme="light"] #pg.mavora-native-chart-active .mav-draw-color{border-c
 })();
 </script>
 
+
+<style id="mav-lv-layout-fix">
+.lv-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0}
+.lv-provider-card{padding:18px!important;margin:12px 0 22px!important;border-radius:20px!important;background:linear-gradient(145deg,#111317,#0b0c0e)!important;border:1px solid rgba(255,255,255,.12)!important}
+.lv-provider-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.lv-provider-head h3{margin:0 0 5px;font-size:18px}
+.lv-provider-mark{font-size:10px;letter-spacing:.13em;color:#aab1bb;border:1px solid rgba(255,255,255,.16);padding:6px 9px;border-radius:999px;white-space:nowrap}
+.lv-provider-message{padding:18px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.025);border-radius:15px}
+.lv-provider-message>b{font-size:15px}
+.lv-provider-message p{color:#9ba2ad;line-height:1.55;margin:9px 0 15px}
+.lv-provider-message a{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.lv-footnote{line-height:1.5;margin:12px 2px 0}
+.lv-original-heading{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:26px 0 12px}
+.lv-original-heading h2{font-size:20px;margin:0}
+@media(max-width:600px){
+ .lv-provider-card{padding:13px!important;border-radius:17px!important;margin-bottom:18px!important}
+ .lv-provider-head{align-items:flex-start}
+ .lv-provider-message{padding:14px}
+ .lv-provider-message a{width:100%;box-sizing:border-box}
+ .lv-original-heading{margin-top:22px;align-items:flex-start;flex-direction:column;gap:4px}
+ .lv-topbar .b{min-height:42px}
+}
+</style>
+
+<style id="mavora-lv-period-heatmap-v2">
+#pg .lv-periods{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+#pg .lv-periods .lv-active{border-color:#b9c0c8!important;background:#242a31!important;color:#fff!important;box-shadow:inset 0 0 0 1px #b9c0c8}
+#pg .lv-canvas-wrap{width:100%;overflow:hidden;border:1px solid #252a31;border-radius:12px;background:#0b0d10}
+#pg #lv-live-heatmap{display:block;width:100%;height:auto;max-height:340px}
+#pg .lv-heatmap-status{gap:8px;flex-wrap:wrap;margin:8px 0}
+#pg .lv-heatmap-summary{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#aab1ba;font-size:12px;margin-top:10px}
+@media(max-width:600px){#pg .lv-periods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}#pg .lv-periods .b{padding:8px 4px!important;min-width:0;font-size:12px}#pg .lv-heatmap-summary{display:grid;gap:5px}}
+</style>
+
+
+<style id="mavora-events-upgrade">
+/* MAVORA Events: restrained graphite surface, clear macro hierarchy. */
+#pg .ev-page{display:grid;gap:16px;max-width:1600px;margin:0 auto}
+#pg .ev-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+#pg .ev-eyebrow{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#9299a3;margin-bottom:5px}
+#pg .ev-head h1{margin:0;font-size:clamp(25px,3vw,34px);letter-spacing:-.035em}
+#pg .ev-sub{color:#8e969f;font-size:12px;margin-top:6px}
+#pg .ev-live{display:inline-flex;align-items:center;gap:7px;border:1px solid #29313a;border-radius:999px;padding:7px 11px;color:#aab2bb;font-size:11px}
+#pg .ev-live i{width:7px;height:7px;border-radius:50%;background:#68d59a;box-shadow:0 0 10px #68d59a66}
+#pg .ev-layout{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:14px;align-items:start}
+#pg .ev-panel{min-width:0;background:linear-gradient(155deg,#15191e,#0a0c0f);border:1px solid #252b32;border-radius:20px;padding:16px;box-shadow:inset 0 1px 0 #ffffff08}
+#pg .ev-panel.ev-news{grid-column:1/-1}
+#pg .ev-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+#pg .ev-panel-head h2{font-size:15px;font-weight:600;letter-spacing:-.015em;margin:0;color:#f0f2f4}
+#pg .ev-panel-kicker{font-size:10px;color:#89929d;letter-spacing:.08em;text-transform:uppercase}
+#pg .ev-news-viewport{height:324px;overflow:hidden;position:relative;mask-image:linear-gradient(to bottom,transparent 0,#000 5%,#000 95%,transparent 100%)}
+#pg .ev-news-track{display:flex;flex-direction:column;will-change:transform;animation:ev-news-roll var(--ev-duration,48s) linear infinite}
+#pg .ev-news-track:hover,#pg .ev-news-track:focus-within{animation-play-state:paused}
+#pg .ev-news-item{height:108px;min-height:108px;overflow:hidden;padding:11px 12px;border-bottom:1px solid #ffffff0d;display:flex;flex-direction:column;justify-content:center;gap:5px;background:linear-gradient(90deg,#ffffff04,transparent);border-radius:10px}
+#pg .ev-news-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#8f98a2}
+#pg .ev-news-source{color:#c3cbd3;letter-spacing:.04em}
+#pg .ev-news-title{font-size:13px;line-height:1.35;font-weight:600;color:#f1f3f5;text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#pg .ev-news-title:hover{color:#bfc9d3}
+#pg .ev-news-desc{font-size:11px;line-height:1.4;color:#89929c;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+#pg .ev-cards{display:grid;gap:9px}
+#pg .ev-card{border:1px solid #252d35;background:linear-gradient(145deg,#171c22,#0d1014);border-radius:15px;padding:13px;min-width:0;transition:border-color .18s,transform .18s}
+#pg .ev-card:hover{border-color:#46515d;transform:translateY(-1px)}
+#pg .ev-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+#pg .ev-time{font-size:10px;color:#a0a9b3}
+#pg .ev-impact{font-size:9px;letter-spacing:.07em;text-transform:uppercase;border:1px solid #39424b;border-radius:999px;padding:3px 7px;color:#b9c1c9;white-space:nowrap}
+#pg .ev-impact.high{border-color:#75494a;color:#ff9a94;background:#ff6b6b0b}
+#pg .ev-impact.medium{border-color:#6a5a37;color:#e5c27e;background:#d9a4410b}
+#pg .ev-title{font-size:13px;font-weight:650;color:#f1f3f5;line-height:1.35;margin-bottom:9px}
+#pg .ev-country{font-size:10px;color:#8f99a4;margin-left:5px;font-weight:500}
+#pg .ev-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:8px 0}
+#pg .ev-value{border:1px solid #ffffff0b;background:#ffffff04;border-radius:9px;padding:7px 8px;min-width:0}
+#pg .ev-value small{display:block;color:#828c97;font-size:9px;margin-bottom:3px}
+#pg .ev-value b{display:block;color:#e4e8ec;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+#pg .ev-explain{border-top:1px solid #ffffff0c;padding-top:8px;margin-top:8px;color:#a0a9b3;font-size:10px;line-height:1.48}
+#pg .ev-explain b{color:#d8dee5;font-weight:600}
+#pg .ev-status{display:flex;align-items:center;gap:8px;color:#aeb8c2;font-size:11px;padding:9px 11px;border:1px solid #29323b;background:#11161b;border-radius:11px;margin-bottom:10px}
+#pg .ev-status i{width:6px;height:6px;background:#d9b36b;border-radius:50%;flex:none;box-shadow:0 0 9px #d9b36b55}
+#pg .ev-empty{padding:18px;border:1px dashed #303943;border-radius:12px;color:#89939d;font-size:11px;line-height:1.5}
+#pg .ev-foot{font-size:10px;color:#78838e;line-height:1.5;margin-top:10px}
+#pg .ev-foot a{color:#c0c8d0;text-decoration:none}
+#pg .ev-foot a:hover{text-decoration:underline}
+#pg .ev-refresh{border:1px solid #3a434c;background:#20262d;color:#eef1f4;border-radius:999px;padding:7px 12px;font:inherit;font-size:11px;cursor:pointer}
+#pg .ev-refresh:hover{background:#2b333c}
+@keyframes ev-news-roll{from{transform:translateY(0)}to{transform:translateY(calc(0px - var(--ev-distance, 324px)))}}
+@media(prefers-reduced-motion:reduce){#pg .ev-news-track{animation:none!important}#pg .ev-card{transition:none}}
+@media(max-width:900px){#pg .ev-layout{grid-template-columns:1fr}#pg .ev-panel.ev-news{grid-column:auto}}
+#pg .ev-head-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#pg .ev-watch-list{display:grid;gap:0}
+#pg .ev-watch-row{display:grid;grid-template-columns:minmax(105px,.8fr) minmax(0,1.3fr) auto;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid #ffffff0d}
+#pg .ev-watch-row:last-child{border-bottom:0}
+#pg .ev-watch-row b{font-size:12px;color:#e5e9ed;font-weight:600}
+#pg .ev-watch-row span{font-size:11px;color:#9da7b1}
+#pg .ev-watch-row small{font-size:10px;color:#78838e;text-align:right;white-space:nowrap}
+#pg .ev-source-list{display:grid;gap:2px}
+#pg .ev-source-list a{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 2px;color:#e2e7ec;text-decoration:none;font-size:12px;border-bottom:1px solid #ffffff0d}
+#pg .ev-source-list a span{color:#87929d;font-size:10px}
+#pg .ev-source-list button{justify-self:start;margin-top:8px}
+@media(max-width:600px){#pg .ev-page{gap:11px}#pg .ev-panel{padding:13px;border-radius:17px}#pg .ev-news-viewport{height:300px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;mask-image:none}#pg .ev-news-track{display:block;animation:none!important;transform:none!important}#pg .ev-news-item{height:auto;min-height:92px;padding:10px 8px;overflow:visible}#pg .ev-values{gap:5px}#pg .ev-value{padding:6px}#pg .ev-value b{font-size:11px}#pg .ev-title{font-size:12px}#pg .ev-head h1{font-size:25px}#pg .ev-watch-row{grid-template-columns:1fr auto;gap:4px 8px;padding:10px 0}#pg .ev-watch-row span{grid-column:1}#pg .ev-watch-row small{grid-column:2;grid-row:1/3}#pg .ev-source-list a{padding:10px 0}}
+@media(min-width:601px){#pg .ev-news-viewport{overflow:hidden}#pg .ev-news-track{animation:ev-news-roll var(--ev-duration,48s) linear infinite}}
+</style>
+<script id="mavora-events-upgrade-js">
+(()=>{
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const CAL_URL='https://nfs.faireconomy.media/ff_calendar_thisweek.json';
+ const CAL_PAGE='https://www.forexfactory.com/calendar';
+ let calendarRows=[],calendarState='loading',lastCalendarAt=null;
+ const numText=v=>(v===undefined||v===null||String(v).trim()===''||String(v).trim()==='-'?'—':String(v));
+ const localDate=d=>{try{return new Intl.DateTimeFormat(undefined,{weekday:'short',day:'2-digit',month:'short'}).format(d)}catch(_){return d.toLocaleDateString()}};
+ const localTime=d=>{try{return new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit'}).format(d)}catch(_){return d.toLocaleTimeString()}};
+ const parseDate=e=>{const d=new Date(e.date||e.datetime||e.timestamp||'');return Number.isNaN(+d)?null:d};
+ const isUsdRelevant=e=>['USD','EUR','GBP','JPY','CAD','AUD','CHF','NZD','CNY'].includes(String(e.country||'').toUpperCase());
+ const impactOf=e=>String(e.impact||'').toLowerCase();
+ const impactLabel=e=>impactOf(e).includes('high')?'Высокое':impactOf(e).includes('medium')?'Среднее':'Низкое';
+ const impactClass=e=>impactOf(e).includes('high')?'high':impactOf(e).includes('medium')?'medium':'';
+ function explain(e){
+  const t=String(e.title||'').toLowerCase(),cc=String(e.country||'').toUpperCase();
+  if(/cpi|consumer price|inflation rate|pce|price index/.test(t))return '<b>Как читать:</b> факт выше прогноза обычно усиливает инфляционные опасения и может поднять доходности/ожидания ставок, что часто давит на BTC. Ниже прогноза может поддержать риск-активы. Реакция зависит от базовой инфляции и предыдущих данных.';
+  if(/inflation expectation|inflation expectations|uom.*inflation/.test(t))return '<b>Как читать:</b> рост инфляционных ожиданий способен подтолкнуть доходности и ожидания более жёсткой политики, создавая встречный ветер для BTC. Снижение ожиданий обычно облегчает этот фон, если не сопровождается резким ухудшением спроса.';
+  if(/consumer sentiment|consumer confidence|uom/.test(t))return '<b>Как читать:</b> более сильные настроения говорят об устойчивом спросе, но могут поддержать доходности и ожидания ставок. Слабый результат иногда помогает ожиданиям смягчения, однако резкое ухудшение повышает риск ухода от риска. Для BTC важен баланс этих факторов.';
+  if(/non.?farm|payroll|employment change|job openings|jolts/.test(t))return '<b>Как читать:</b> заметно более сильный рынок труда может отодвинуть снижение ставок и давить на BTC через доходности. Слабые данные могут поддержать ожидания смягчения, но чрезмерное охлаждение рынка труда усиливает рецессионный риск.';
+  if(/unemployment|jobless claims|initial claims/.test(t))return '<b>Как читать:</b> рост безработицы/заявок может ускорить ожидания снижения ставок, но одновременно сигнализирует об ослаблении экономики. Снижение показателя говорит о силе труда и иногда повышает ожидания ставок. Для BTC важны масштаб сюрприза и реакция доходностей.';
+  if(/interest rate|rate decision|fomc|federal funds|central bank|monetary policy/.test(t))return '<b>Как читать:</b> ставка или риторика жёстче ожиданий обычно поддерживает валюту и доходности, что может давить на BTC. Более мягкий сигнал способен поддержать риск-активы. Важны не только цифра, но и пресс-конференция/прогнозы.';
+  if(/gdp|gross domestic/.test(t))return '<b>Как читать:</b> сильнее прогноза может поддержать аппетит к риску, но также поднять доходности и ожидания ставок. Слабее прогноза может усилить ожидания смягчения, но при признаках рецессии быть негативным для крипторынка.';
+  if(/pmi|ism manufacturing|ism services/.test(t))return '<b>Как читать:</b> значение выше прогноза обычно указывает на более сильную деловую активность, но может поддержать доходности. Ниже прогноза усиливает опасения замедления и иногда ожидания снижения ставок. Для BTC важен общий режим risk-on/risk-off.';
+  if(/retail sales/.test(t))return '<b>Как читать:</b> сильные продажи указывают на устойчивый спрос, но могут удерживать ставки высокими. Слабые продажи могут поддержать ожидания смягчения, если не вызывают опасений за рост экономики.';
+  if(/trade balance|current account/.test(t))return '<b>Как читать:</b> показатель отражает внешний баланс экономики; его влияние на BTC обычно косвенное через валюту, рост и доходности. Сравнивай отклонение от прогноза с динамикой валюты и облигаций.';
+  return '<b>Как читать:</b> сравни факт с прогнозом и пересмотрами предыдущего значения. Сюрприз может менять ожидания по ставкам, валюте и доходностям, а через них влиять на BTC. Направление не гарантировано: учитывай общий рыночный режим.';
+ }
+ function resultTone(e){
+  const a=String(e.actual||'').trim(),f=String(e.forecast||'').trim();
+  if(!a||a==='-'||!f||f==='-')return '';
+  const clean=x=>parseFloat(String(x).replace(/,/g,'').replace('%','').replace(/[KMB]$/i,''));
+  const av=clean(a),fv=clean(f);if(!Number.isFinite(av)||!Number.isFinite(fv))return '';
+  return av>fv?'выше прогноза':av<fv?'ниже прогноза':'вблизи прогноза';
+ }
+ function macroCard(e,mode){
+  const d=parseDate(e),date=d?`${localDate(d)} · ${localTime(d)}`:'Время не указано';
+  const previous=numText(e.previous),forecast=numText(e.forecast),actual=numText(e.actual);
+  const isUpcoming=mode==='upcoming';
+  const actualLabel=actual==='—'?(isUpcoming?'Ожидается':'Нет факта в источнике'):actual;
+  const surprise=resultTone(e);
+  const title=esc(e.title||'Макроэкономическое событие');
+  return `<article class="ev-card"><div class="ev-card-top"><span class="ev-time">${esc(date)} · ${esc(e.timezone||'локальное время')}</span><span class="ev-impact ${impactClass(e)}">${esc(impactLabel(e))} влияние</span></div><div class="ev-title">${title}<span class="ev-country">${esc(e.country||'')}</span></div><div class="ev-values"><div class="ev-value"><small>Предыдущее</small><b>${esc(previous)}</b></div><div class="ev-value"><small>Прогноз</small><b>${esc(forecast)}</b></div><div class="ev-value"><small>Факт</small><b>${esc(actualLabel)}</b></div></div><div class="ev-explain">${explain(e)}${surprise?` <span style="color:#c5cdd5">В источнике: факт ${esc(surprise)}.</span>`:''}</div></article>`;
+ }
+ function newsCard(n){
+  const d=n.date?new Date(n.date):null;
+  const dt=d&&!Number.isNaN(+d)?localTime(d):'';
+  const link=/^https?:\/\//i.test(n.link||'')?n.link:'#';
+  return `<article class="ev-news-item"><div class="ev-news-meta"><span class="ev-news-source">${esc(n.name||'Market News')}</span><span>${esc(dt)}</span></div><a class="ev-news-title" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(n.title||'Без заголовка')}</a>${n.desc?`<p class="ev-news-desc">${esc(n.desc)}</p>`:''}</article>`;
+ }
+ function mountNews(items){
+  const host=$('events-news');if(!host)return;
+  if(!items||!items.length){host.innerHTML='<div class="ev-empty">RSS-источники сейчас не ответили. Лента не заменяется выдуманными заголовками. Попробуй обновить позже или открой <a href="https://www.coindesk.com/" target="_blank" rel="noopener">CoinDesk</a>.</div>';return}
+  const unique=items.filter((x,i,a)=>x.title&&a.findIndex(y=>y.title===x.title)===i).slice(0,18);
+  if(!unique.length){host.innerHTML='<div class="ev-empty">Нет доступных публикаций.</div>';return}
+  const visibleItems=unique.length<3?Array.from({length:3},(_,i)=>unique[i%unique.length]):unique;
+  const cards=visibleItems.map(newsCard).join('');
+  const clone=unique.length>3?unique.slice(0,3).map(newsCard).join(''):'';
+  const rowHeight=window.matchMedia('(max-width:600px)').matches?100:108;
+  const distance=visibleItems.length*rowHeight;
+  host.innerHTML=`<div class="ev-news-viewport" tabindex="0" aria-label="Прокручиваемая лента новостей, три публикации одновременно"><div class="ev-news-track" style="--ev-distance:${distance}px;--ev-duration:${Math.max(28,visibleItems.length*4)}s">${cards}${clone}</div></div>`;
+  if(unique.length<=3){const track=host.querySelector('.ev-news-track');if(track)track.style.animation='none'}
+  if(window.matchMedia('(max-width:600px)').matches){const track=host.querySelector('.ev-news-track');if(track)track.style.animation='none'}
+ }
+ function splitCalendar(){
+  const now=Date.now();
+  const clean=calendarRows.map(e=>({...e,_date:parseDate(e)})).filter(e=>e._date&&isUsdRelevant(e)&&!impactOf(e).includes('holiday')&&!impactOf(e).includes('non-economic'));
+  const relevant=clean.filter(e=>!impactOf(e).includes('low')).sort((a,b)=>a._date-b._date);
+  const upcoming=relevant.filter(e=>+e._date>=now).slice(0,8);
+  const results=relevant.filter(e=>+e._date<now&&now-(+e._date)<8*86400000).sort((a,b)=>b._date-a._date).slice(0,8);
+  return {upcoming,results};
+ }
+ function renderCalendar(){
+  const up=$('events-upcoming'),res=$('events-results'),status=$('events-cal-status');if(!up||!res)return;
+  if(calendarState!=='ready'){
+   const msg=calendarState==='loading'?'Подключаем календарь макроэкономических публикаций…':'Календарь временно недоступен. Цифры не подменяются демонстрационными данными.';
+   up.innerHTML=`<div class="ev-empty">${msg}<br><a href="${CAL_PAGE}" target="_blank" rel="noopener">Открыть календарь Forex Factory ↗</a></div>`;
+   res.innerHTML=`<div class="ev-empty">${calendarState==='loading'?'Загружаем последние опубликованные значения…':'Нет подтверждённых данных от источника. Попробуй обновить позже.'}</div>`;
+   if(status)status.textContent=calendarState==='loading'?'Загрузка макроданных':'Источник не отвечает';
+   return;
+  }
+  const {upcoming,results}=splitCalendar();
+  up.innerHTML=upcoming.length?upcoming.map(e=>macroCard(e,'upcoming')).join(''):'<div class="ev-empty">В ближайшем окне нет событий среднего или высокого влияния. Проверь календарь по ссылке ниже.</div>';
+  res.innerHTML=results.length?results.map(e=>macroCard(e,'results')).join(''):'<div class="ev-empty">В календаре пока нет опубликованных результатов за последние 7 дней.</div>';
+  if(status)status.textContent=`Обновлено ${lastCalendarAt?localTime(lastCalendarAt):'—'} · Forex Factory`;
+ }
+ async function loadCalendar(){
+  calendarState='loading';renderCalendar();
+  try{
+   const r=await fetch(CAL_URL,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);
+   const data=await r.json();if(!Array.isArray(data))throw Error('Unexpected calendar format');
+   calendarRows=data;calendarState='ready';lastCalendarAt=new Date();
+  }catch(err){calendarState='error';console.warn('MAVORA Events calendar unavailable',err)}
+  renderCalendar();
+ }
+ async function refreshNews(){
+  const host=$('events-news');if(host)host.innerHTML='<div class="ev-empty">Обновляем новостную ленту…</div>';
+  try{
+   if(typeof window.loadNews==='function'){
+    await window.loadNews();
+    const raw=$('events-news');
+    if(raw){
+     // The existing MAVORA RSS renderer uses .mav-news-card, not .news-item.
+     const rows=[...raw.querySelectorAll('.mav-news-card')].map(el=>{
+      const a=el.querySelector('a[href]');
+      const meta=el.querySelector('.mav-news-meta');
+      return {name:meta?.querySelector('.mav-pill')?.textContent||'Market News',title:el.querySelector('h3')?.textContent||'',link:a?.href||'',date:meta?.querySelector('.mav-status')?.textContent||'',desc:el.querySelector('p')?.textContent||''};
+     }).filter(x=>x.title&&x.link);
+     mountNews(rows);
+    }
+   }else mountNews([]);
+  }catch(err){console.warn('MAVORA Events RSS unavailable',err);mountNews([])}
+ }
+ function init(){
+  if(!$('events-news'))return;
+  renderCalendar();
+  refreshNews();
+  loadCalendar();
+ }
+ // Replace only the Discover > Events screen. Other tabs and existing event/community flows remain untouched.
+ // SP is the app's actual lexical screen registry. window.SP is a different object.
+ SP['discover:Events']=()=>{
+  // Run after legacy Discover hooks (which refresh the old RSS markup ~80 ms after render).
+  setTimeout(()=>{try{init()}catch(e){console.warn(e)}},180);
+  return `<div class="ev-page"><header class="ev-head"><h1>Events</h1><div class="ev-head-actions"><span class="ev-live"><i></i><span id="events-cal-status">Подключение источников</span></span><button class="ev-refresh" data-a="mav-events-refresh">Обновить</button></div></header>
+  <section class="ev-panel ev-news"><div class="ev-panel-head"><h2>Новости</h2></div><div id="events-news"><div class="ev-empty">Загружаем новости…</div></div></section>
+  <div class="ev-layout"><section class="ev-panel"><div class="ev-panel-head"><h2>Предстоящие события</h2></div><div id="events-upcoming"><div class="ev-empty">Загружаем календарь…</div></div><div class="ev-foot"><a href="${CAL_PAGE}" target="_blank" rel="noopener">Открыть полный календарь ↗</a></div></section>
+  <section class="ev-panel"><div class="ev-panel-head"><h2>Результаты</h2></div><div id="events-results"><div class="ev-empty">Загружаем опубликованные значения…</div></div></section></div>
+  <div class="ev-layout ev-restored"><section class="ev-panel"><div class="ev-panel-head"><h2>Календарь наблюдения</h2></div><div class="ev-watch-list">${[['Макроэкономика','CPI · PCE · FOMC','BTC · ETH'],['Разблокировки','Token unlocks · vesting','SOL · OP · ARB'],['Экспирации','Options · max pain · OI','BTC · ETH'],['ETF-потоки','Spot ETF flows','BTC · ETH'],['Обновления сетей','Upgrade · hard fork','L1 · L2 · DeFi'],['Регуляторика','Суды · лицензии · ограничения','Весь рынок']].map(x=>`<div class="ev-watch-row"><b>${x[0]}</b><span>${x[1]}</span><small>${x[2]}</small></div>`).join('')}</div></section>
+  <section class="ev-panel"><div class="ev-panel-head"><h2>Источники</h2></div><div class="ev-source-list"><a href="https://www.forexfactory.com/calendar" target="_blank" rel="noopener">Forex Factory <span>Макрокалендарь ↗</span></a><a href="https://www.coinglass.com/News" target="_blank" rel="noopener">CoinGlass <span>Крипторынок ↗</span></a><a href="https://www.coindesk.com/markets/" target="_blank" rel="noopener">CoinDesk <span>Новости ↗</span></a><a href="https://www.cointelegraph.com/" target="_blank" rel="noopener">Cointelegraph <span>Новости ↗</span></a><button class="b s" data-a="sbt" data-t="TradingView">TradingView</button></div></section></div>
+  <div class="ev-foot">Даты и значения отображаются только при наличии данных от источника. Объяснения макровлияния не являются торговыми сигналами.</div></div>`;
+ };
+ document.addEventListener('click',e=>{const b=e.target.closest('[data-a="mav-events-refresh"]');if(!b)return;b.disabled=true;b.textContent='Обновляем…';Promise.allSettled([refreshNews(),loadCalendar()]).finally(()=>{b.disabled=false;b.textContent='Обновить данные'})});
+})();
+</script>
+
+
+<style id="mavora-events-original-news-watch-v3">
+/* Restore the native MAVORA RSS card appearance and the original Event Watch card grid. */
+#pg .ev-news .mav-news-card{display:block!important;height:auto!important;min-height:0!important;overflow:visible!important;padding:14px 15px!important;margin:0 0 10px!important;border:1px solid #292f36!important;border-radius:14px!important;background:linear-gradient(145deg,#14181d,#0b0d10)!important}
+#pg .ev-news .mav-news-card h3{font-size:14px!important;line-height:1.4!important;margin:9px 0 7px!important;color:#eef1f4!important}
+#pg .ev-news .mav-news-card p{font-size:12px!important;line-height:1.55!important;color:#aab2bb!important;margin:7px 0!important}
+#pg .ev-news .mav-news-card details{margin-top:8px;color:#aab2bb}
+#pg .ev-news .mav-news-card .row{align-items:center}
+#pg .ev-news #events-news{display:block!important;height:auto!important;max-height:none!important;overflow:visible!important}
+#pg .ev-page .ev-news-viewport{display:none!important}
+#pg .ev-watch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#pg .ev-watch-card{min-width:0;border:1px solid #292f36;border-radius:14px;padding:13px;background:linear-gradient(145deg,#14181d,#0b0d10)}
+#pg .ev-watch-card b{display:block;font-size:13px;line-height:1.35;color:#eef1f4;margin-bottom:7px}
+#pg .ev-watch-card span{display:block;font-size:11px;line-height:1.5;color:#aab2bb}
+#pg .ev-watch-card small{display:block;margin-top:8px;font-size:10px;line-height:1.45;color:#818b96}
+#pg .ev-watch-card a{display:inline-block;margin-top:9px;font-size:10px;color:#c5cdd5;text-decoration:none}
+#pg .ev-source-list a{gap:12px}
+#pg .ev-source-list a span{flex:1;text-align:right}
+@media(max-width:600px){
+ #pg .ev-news #events-news{overflow:visible!important;max-height:none!important}
+ #pg .ev-news .mav-news-card{padding:12px!important;margin-bottom:9px!important}
+ #pg .ev-watch-grid{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+<script id="mavora-events-live-data-v3">
+(()=>{
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const CAL='https://nfs.faireconomy.media/ff_calendar_thisweek.json';
+ const now=()=>Date.now();
+ const localDate=d=>new Intl.DateTimeFormat(undefined,{day:'2-digit',month:'short',weekday:'short'}).format(d);
+ const localTime=d=>new Intl.DateTimeFormat(undefined,{hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(d);
+ const parse=e=>{const d=new Date(e.date||e.datetime||e.timestamp||'');return Number.isNaN(+d)?null:d};
+ const source=(url,label)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`;
+ const seededUpcoming=[
+  {id:'fomc-20261209',date:'2026-12-09T19:00:00Z',title:'Решение ФРС по ставке · FOMC',country:'USD',impact:'High',previous:'—',forecast:'—',actual:'Ожидается',sourceUrl:'https://www.federalreserve.gov/newsevents/2026-december.htm',sourceName:'Federal Reserve',kind:'rates'},
+  {id:'cpi-20261210',date:'2026-12-10T13:30:00Z',title:'Индекс потребительских цен · CPI (ноябрь)',country:'USD',impact:'High',previous:'0,4% м/м',forecast:'—',actual:'Ожидается',sourceUrl:'https://www.bls.gov/schedule/news_release/cpi.htm',sourceName:'BLS',kind:'inflation'},
+  {id:'ppi-20261215',date:'2026-12-15T13:30:00Z',title:'Индекс цен производителей · PPI (ноябрь)',country:'USD',impact:'Medium',previous:'—',forecast:'—',actual:'Ожидается',sourceUrl:'https://www.bls.gov/schedule/news_release/ppi.htm',sourceName:'BLS',kind:'inflation'},
+  {id:'eci-20261216',date:'2026-12-16T15:00:00Z',title:'Индекс стоимости занятости · ECI (Q3)',country:'USD',impact:'Medium',previous:'—',forecast:'—',actual:'Ожидается',sourceUrl:'https://www.bls.gov/schedule/2026/12_sched_list.htm',sourceName:'BLS',kind:'growth'},
+  {id:'pce-20261223',date:'2026-12-23T13:30:00Z',title:'Индекс PCE и базовый PCE (ноябрь)',country:'USD',impact:'High',previous:'0,3% м/м · core 0,3%',forecast:'—',actual:'Ожидается',sourceUrl:'https://www.bea.gov/news/schedule',sourceName:'BEA',kind:'inflation'},
+  {id:'gdp-20261223',date:'2026-12-23T13:30:00Z',title:'ВВП США · третья оценка за Q3 2026',country:'USD',impact:'Medium',previous:'—',forecast:'—',actual:'Ожидается',sourceUrl:'https://www.bea.gov/news/schedule',sourceName:'BEA',kind:'growth'},
+  {id:'nfp-20270108',date:'2027-01-08T13:30:00Z',title:'Занятость в США · Nonfarm Payrolls (декабрь)',country:'USD',impact:'High',previous:'—',forecast:'—',actual:'Ожидается',sourceUrl:'https://www.bls.gov/schedule/news_release/empsit.htm',sourceName:'BLS',kind:'jobs'}
+ ];
+ const seededResults=[
+  {id:'nfp-20261204',date:'2026-12-04T13:30:00Z',title:'Занятость в США · Nonfarm Payrolls (ноябрь)',country:'USD',impact:'High',previous:'+144 тыс. после пересмотра',forecast:'—',actual:'−6 тыс. рабочих мест · безработица 4,0%',sourceUrl:'https://www.bls.gov/news.release/empsit.nr0.htm',sourceName:'BLS',kind:'jobs',detail:'Занятость практически не изменилась: payrolls снизились на 6 тыс., безработица составила 4,0%. Это ослабляет картину спроса на труд, но один отчёт не задаёт направление BTC. Рынок будет сопоставлять данные с инфляцией, доходностями Treasury и ожиданиями по ставке.'},
+  {id:'pce-20261125',date:'2026-11-25T13:30:00Z',title:'PCE · инфляция расходов (октябрь)',country:'USD',impact:'High',previous:'0,5% м/м',forecast:'—',actual:'0,3% м/м · core 0,3% · 3,8% г/г',sourceUrl:'https://bea.gov/news/2026/personal-income-and-outlays-october-2026',sourceName:'BEA',kind:'inflation',detail:'Общий и базовый PCE выросли на 0,3% за месяц. В годовом выражении PCE составил 3,8%, базовый PCE 3,3%. Мягче месячный темп может снизить давление на ожидания ставок, но годовой уровень инфляции остаётся значимым для ФРС.'},
+  {id:'cpi-20261110',date:'2026-11-10T13:30:00Z',title:'CPI · потребительская инфляция (октябрь)',country:'USD',impact:'High',previous:'0,6% м/м',forecast:'—',actual:'0,4% м/м · core 0,3% м/м',sourceUrl:'https://www.bls.gov/news.release/cpi.htm',sourceName:'BLS',kind:'inflation',detail:'Общий CPI замедлился до 0,4% м/м после 0,6% в сентябре; базовый CPI вырос на 0,3% м/м. Более умеренная инфляция обычно поддерживает ожидания смягчения политики, но реакция зависит от состава индекса и доходностей.'}
+ ];
+ function impactText(e){
+  const t=(e.kind||e.title||'').toLowerCase();
+  if(/rates|fomc|fed|ставк/.test(t))return 'Для BTC важен не только сам уровень ставки, но и тон ФРС: жёсткий сигнал способен поднять доходности и доллар, усилив давление на риск-активы; мягкий сигнал может поддержать ликвидность и аппетит к риску.';
+  if(/inflation|cpi|pce|ppi|инфляц/.test(t))return 'Инфляция выше ожиданий может поднять доходности и отодвинуть снижение ставок, что часто давит на BTC. Более мягкий результат способен поддержать риск-активы. Смотри также базовый показатель и пересмотры.';
+  if(/jobs|nfp|employment|занятост/.test(t))return 'Сильный рынок труда может дать ФРС больше пространства сохранять высокие ставки; слабый может усилить ожидания смягчения, но чрезмерное ухудшение повышает риск рецессии. Важны payrolls, безработица и зарплаты вместе.';
+  if(/growth|gdp|retail|ввп|продаж/.test(t))return 'Сильный спрос поддерживает экономику, но может удерживать инфляцию и доходности выше. Слабый спрос способен усилить ожидания снижения ставок, одновременно повышая опасения за рост. Реакция BTC зависит от баланса этих факторов.';
+  return 'Событие может изменить ожидания по ставкам, доллару, доходностям и общей склонности к риску. Сопоставляй результат с прогнозом и реакцией рынка, а не трактуй сам факт публикации как сигнал.';
+ }
+ function card(e,mode){
+  const d=parse(e),up=mode==='upcoming';
+  const actual=e.actual|| (up?'Ожидается':'Нет опубликованного значения');
+  const detail=e.detail||impactText(e);
+  return `<article class="ev-card"><div class="ev-card-top"><span class="ev-time">${esc(d?localDate(d)+' · '+localTime(d):'Дата не подтверждена')}</span><span class="ev-impact ${String(e.impact).toLowerCase().includes('high')?'high':'medium'}">${String(e.impact).toLowerCase().includes('high')?'Высокое':'Среднее'} влияние</span></div><div class="ev-title">${esc(e.title)} <span class="ev-country">${esc(e.country||'')}</span></div><div class="ev-values"><div class="ev-value"><small>Предыдущее</small><b>${esc(e.previous||'—')}</b></div><div class="ev-value"><small>Прогноз</small><b>${esc(e.forecast||'—')}</b></div><div class="ev-value"><small>${up?'Факт':'Опубликовано'}</small><b>${esc(actual)}</b></div></div><div class="ev-explain">${esc(detail)}</div><div class="ev-foot">Источник: ${source(e.sourceUrl||'https://www.forexfactory.com/calendar',e.sourceName||'Календарь')}</div></article>`;
+ }
+ function dedupe(a){const seen=new Set();return a.filter(x=>{const k=x.id||x.title+'|'+x.date;if(seen.has(k))return false;seen.add(k);return true})}
+ function scrollCards(host, selector, wrapperClass){
+  if(!host)return;
+  const cards=[...host.querySelectorAll(':scope > '+selector)];
+  if(!cards.length)return;
+  const wrap=document.createElement('div');wrap.className='ev-scroll-list '+wrapperClass;
+  cards.forEach(card=>wrap.appendChild(card));host.appendChild(wrap);
+  const fit=()=>{
+    const first=cards.slice(0,3);
+    if(first.length<1)return;
+    const style=getComputedStyle(wrap),gap=parseFloat(style.rowGap||style.gap)||0;
+    const height=first.reduce((sum,el)=>sum+el.getBoundingClientRect().height,0)+gap*Math.max(0,first.length-1)+2;
+    wrap.style.height=first.length===3?Math.ceil(height)+'px':'auto';
+    wrap.style.maxHeight=first.length===3?Math.ceil(height)+'px':'none';
+    wrap.style.overflowY=cards.length>3?'auto':'visible';
+  };
+  requestAnimationFrame(()=>requestAnimationFrame(fit));
+  // One-shot measurement avoids ResizeObserver feedback loops when the wrapper height changes.
+  // Re-measure on viewport resize, not on every child size notification.
+  if(!window.__mavEventsResizeBound){
+    window.__mavEventsResizeBound=true;
+    window.addEventListener('resize',()=>{
+      document.querySelectorAll('#events-upcoming .ev-scroll-list,#events-results .ev-scroll-list').forEach(w=>{
+        const items=[...w.children].slice(0,3); if(!items.length)return;
+        requestAnimationFrame(()=>{const gap=parseFloat(getComputedStyle(w).rowGap||getComputedStyle(w).gap)||0;const h=items.reduce((a,e)=>a+e.getBoundingClientRect().height,0)+gap*Math.max(0,items.length-1)+2;w.style.height=items.length===3?Math.ceil(h)+'px':'auto';w.style.maxHeight=items.length===3?Math.ceil(h)+'px':'none';});
+      });
+    },{passive:true});
+  }
+ }
+ function renderCalendar(rows=[],live=false){
+  const up=$('events-upcoming'),res=$('events-results'),status=$('events-cal-status');if(!up||!res)return;
+  const t=now();
+  const api=(rows||[]).filter(e=>e&&e.title&&parse(e)).map(e=>({...e,sourceUrl:e.url||e.link||'https://www.forexfactory.com/calendar',sourceName:'Forex Factory'}));
+  const all=dedupe([...api,...seededUpcoming,...seededResults]);
+  const future=all.filter(e=>+parse(e)>=t&&+parse(e)<t+90*86400000).sort((a,b)=>+parse(a)-+parse(b)).slice(0,30);
+  const past=all.filter(e=>+parse(e)<t&&t-(+parse(e))<60*86400000&&e.actual&&e.actual!=='Ожидается').sort((a,b)=>+parse(b)-+parse(a)).slice(0,30);
+  up.innerHTML=future.length?future.map(e=>card(e,'upcoming')).join(''):'<div class="ev-empty">Нет подтверждённых публикаций в ближайшем окне.</div>';
+  res.innerHTML=past.length?past.map(e=>card(e,'results')).join(''):'<div class="ev-empty">Нет опубликованных значений в выбранном периоде.</div>';
+  scrollCards(up,'.ev-card','ev-upcoming-scroll');
+  scrollCards(res,'.ev-card','ev-results-scroll');
+  if(status){status.textContent=live?'LIVE':'OFFLINE · SOURCES';status.closest('.ev-live')?.classList.toggle('is-live',!!live);status.closest('.ev-live')?.classList.toggle('is-offline',!live)}
+ }
+ async function loadCalendar(){
+  renderCalendar([],false);
+  try{const r=await fetch(CAL,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const rows=await r.json();if(!Array.isArray(rows))throw Error('Invalid calendar');renderCalendar(rows,true)}catch(e){console.warn('Events calendar feed unavailable; official-source schedule fallback active',e);renderCalendar([],false)}
+ }
+ async function loadNews(){
+  const root=$('events-news');if(!root)return;
+  root.innerHTML='<div class="mu">Загружаем публикации…</div>';
+  try{
+   if(typeof window.loadNews==='function')await window.loadNews();else{root.innerHTML='<div class="ev-empty">RSS-лента недоступна.</div>';return}
+   const cards=[...root.querySelectorAll(':scope > .mav-news-card')].slice(0,30);
+   if(!cards.length)return;
+   const wrap=document.createElement('div');wrap.className='ev-scroll-list ev-news-scroll';
+   cards.forEach(card=>wrap.appendChild(card));root.appendChild(wrap);
+   const fit=()=>{
+    const first=cards.slice(0,3);if(!first.length)return;
+    const h=first.reduce((sum,el)=>sum+el.getBoundingClientRect().height+parseFloat(getComputedStyle(el).marginBottom||0),0);
+    wrap.style.height=first.length===3?Math.ceil(h)+'px':'auto';wrap.style.maxHeight=first.length===3?Math.ceil(h)+'px':'none';
+    wrap.style.overflowY=cards.length>3?'auto':'visible';
+   };
+   requestAnimationFrame(()=>requestAnimationFrame(fit));
+   // Deliberately avoid ResizeObserver here: measuring cards and changing their wrapper
+   // height from the observer callback can trigger the browser's undelivered-notifications warning.
+  }catch(e){root.innerHTML='<div class="ev-empty">Не удалось загрузить RSS. Повтори обновление позже.</div>'}
+ }
+ const watch=[
+  ['Macro & Rates','ФРС: решение 9 декабря. CPI: 10 декабря. PPI: 15 декабря. PCE: 23 декабря.','Канал влияния: ставки, DXY, доходности Treasury и глобальная ликвидность. Для BTC особенно важны сюрприз относительно ожиданий и тон ФРС.','https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm','Официальный календарь ФРС'],
+  ['Token Unlocks','Отслеживай cliff и линейные разблокировки, объём к circulating supply, получателей и долю команды/инвесторов.','Потенциальное увеличение предложения может усилить давление продавцов, но unlock не равен немедленной продаже. Сверяй график с on-chain переводами и ликвидностью.','https://tokenomist.ai/','Tokenomist'],
+  ['Options Expiry','Смотри экспирации BTC/ETH, open interest по страйкам, put/call, implied volatility и концентрацию позиций.','Перед крупной экспирацией хеджирование дилеров может усиливать движения около крупных страйков. Max pain не является надёжной целью цены.','https://www.deribit.com/statistics/BTC/metrics','Deribit Statistics'],
+  ['ETF Flows','Ежедневные чистые притоки и оттоки спотовых BTC/ETH ETF, разница между фондами и накопленный поток.','Устойчивые притоки могут подтверждать институциональный спрос; оттоки показывают ослабление потока капитала. Один день не подтверждает тренд.','https://farside.co.uk/btc/','Farside Investors'],
+  ['Protocol Events','Апгрейды, hard fork, governance votes, изменения комиссий, staking и параметры эмиссии.','Риск сосредоточен в конкретной сети или токене: возможны сбои, миграция ликвидности, изменение стимулов и краткосрочная переоценка.','https://www.l2beat.com/','L2BEAT'],
+  ['Regulation','Отслеживай решения SEC/CFTC, судебные документы, лицензии, правила хранения и доступ бирж к рынкам.','Регуляторные новости способны менять доступность продукта, листинг, ликвидность и премию за риск целого сектора. Разделяй проект документа и окончательное решение.','https://www.sec.gov/newsroom','SEC'],
+  ['Security & Incidents','Exploit, bridge incident, остановка сети, depeg стейблкоина, пауза вывода средств и официальные post-mortem.','Сначала оцени масштаб затронутых средств, статус остановки/восстановления и контрагентские связи. Риск может быстро перекинуться на связанные токены и DeFi-пулы.','https://rekt.news/','Incident research'],
+  ['Listings & Delistings','Новые спотовые/деривативные пары, исключение активов, изменения маржи и торговых правил.','Листинг может расширить доступ и ликвидность; делистинг способен сузить рынок и увеличить спред. Проверяй официальное объявление биржи и точное время.','https://www.binance.com/en/support/announcement','Exchange announcements']
+ ];
+ function renderWatch(){const root=$('events-watch');if(!root)return;root.innerHTML='<div class="ev-watch-grid">'+watch.map(x=>`<article class="ev-watch-card"><b>${esc(x[0])}</b><span>${esc(x[1])}</span><small>${esc(x[2])}</small>${source(x[3],x[4])}</article>`).join('')+'</div>'}
+ function renderSources(){const root=$('events-sources');if(!root)return;root.innerHTML=[['Federal Reserve','Ставки и FOMC','https://www.federalreserve.gov/newsevents/calendar.htm'],['BLS','CPI, PPI, занятость','https://www.bls.gov/schedule/'],['BEA','PCE и ВВП','https://www.bea.gov/news/schedule'],['Forex Factory','Сводный макрокалендарь','https://www.forexfactory.com/calendar'],['Deribit','Экспирации и опционы','https://www.deribit.com/statistics'],['Farside','Потоки BTC ETF','https://farside.co.uk/btc/'],['Tokenomist','Разблокировки токенов','https://tokenomist.ai/'],['SEC','Регуляторные публикации','https://www.sec.gov/newsroom']].map(x=>`<a href="${x[2]}" target="_blank" rel="noopener">${esc(x[0])}<span>${esc(x[1])} ↗</span></a>`).join('')}
+ function init(){loadNews();renderWatch();renderSources();loadCalendar()}
+ if(typeof SP!=='undefined'){
+  SP['discover:Events']=()=>{setTimeout(init,160);return `<h1>Events &amp; News</h1><div class="ev-page"><header class="ev-head"><div class="ev-head-actions"><span class="ev-live"><i></i><span id="events-cal-status">Источники подключаются</span></span><button class="ev-refresh" data-a="mav-events-refresh-v3">Refresh</button></div></header>
+   <section class="ev-panel ev-news"><div class="ev-panel-head"><h2>Новости</h2></div><div id="events-news"><div class="ev-empty">Загружаем новости…</div></div></section>
+   <div class="ev-layout"><section class="ev-panel"><div class="ev-panel-head"><h2>Предстоящие события</h2></div><div id="events-upcoming"><div class="ev-empty">Подключаем календарь…</div></div><div class="ev-foot">Время отображается в часовом поясе устройства. Прогноз показывается только при наличии у источника.</div></section>
+   <section class="ev-panel"><div class="ev-panel-head"><h2>Результаты</h2></div><div id="events-results"><div class="ev-empty">Загружаем опубликованные значения…</div></div></section></div>
+   <div class="ev-layout ev-restored"><section class="ev-panel"><div class="ev-panel-head"><h2>Event Watch</h2></div><div id="events-watch"><div class="ev-empty">Загружаем категории…</div></div></section>
+   <section class="ev-panel"><div class="ev-panel-head"><h2>Источники</h2></div><div id="events-sources" class="ev-source-list"></div></section></div></div>`}
+ }
+ document.addEventListener('click',e=>{const b=e.target.closest('[data-a="mav-events-refresh-v3"]');if(!b)return;b.disabled=true;b.textContent='Обновляем…';Promise.allSettled([loadNews(),loadCalendar()]).finally(()=>{b.disabled=false;b.textContent='Refresh'})});
+})();
+</script>
+
+
+<style id="mavora-desktop-events-insight-layout">
+/* Desktop composition: deliberate columns, consistent rhythm, compact density. */
+@media (min-width: 901px){
+  #pg .ev-page{max-width:none;gap:12px}
+  #pg .ev-head{min-height:38px;align-items:center;margin-bottom:0}
+  #pg .ev-panel{padding:14px;border-radius:17px}
+  #pg .ev-panel-head{margin-bottom:10px}
+  #pg .ev-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+  #pg .ev-layout.ev-restored{grid-template-columns:minmax(0,1.35fr) minmax(280px,.65fr)}
+  #pg .ev-news .mav-news-card{padding:11px 13px!important;margin-bottom:8px!important}
+  #pg .ev-news .mav-news-card h3{font-size:13px!important;margin:6px 0!important}
+  #pg .ev-news .mav-news-card p{font-size:11px!important;line-height:1.45!important}
+  #pg .ev-watch-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #pg .ev-watch-card{padding:11px}
+  #pg .ev-watch-card span{font-size:10px;line-height:1.4}
+  #pg .ev-watch-card small{font-size:9px;line-height:1.4}
+  #pg #ins-body{display:block!important;min-width:0}
+  #pg #ins-body>.mv-positioning{margin:0 0 11px!important}
+  #pg #mv-ins-large-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:11px!important;align-items:stretch}
+  #pg #mv-ins-large-grid>.c{padding:13px!important;min-width:0}
+  #pg #mv-ins-guide-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:11px!important;align-items:stretch}
+  #pg #mv-ins-guide-grid>.c{padding:12px!important;min-width:0}
+  #pg #ins-body .mv-positioning{padding:14px!important;margin-bottom:11px}
+  #pg #ins-body .mv-positioning-list{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 14px}
+  #pg #ins-body .mv-positioning-row:nth-child(3),#pg #ins-body .mv-positioning-row:nth-child(4){border-top:0}
+}
+@media (min-width:601px) and (max-width:1100px){
+  #pg #mv-ins-large-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #pg #mv-ins-guide-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media (max-width:900px){
+  #pg #mv-ins-large-grid,#pg #mv-ins-guide-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+</style>
